@@ -1,0 +1,2086 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Controle de Conferência - Erros de Separação</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#111111">
+  <style>
+    :root {
+      --bg: #f4f7f8;
+      --bg-accent: #eef4f3;
+      --surface: #ffffff;
+      --surface-alt: #fbfcfc;
+      --ink: #1f2d3d;
+      --ink-soft: #5f6f7a;
+      --line: #dbe4e6;
+      --line-soft: #e8eeef;
+      --brand: #1f6a5a;
+      --brand-dark: #184f44;
+      --brand-pale: #edf6f4;
+      --danger: #c44b4b;
+      --danger-pale: #fbefef;
+      --warn-pale: #fff9e8;
+      --warn-line: #f0dfad;
+      --warn-ink: #7a5a00;
+      --radius: 10px;
+      --radius-sm: 7px;
+      --shadow: 0 1px 2px rgba(31,45,61,0.04), 0 6px 16px rgba(31,45,61,0.03);
+    }
+    /* Modo escuro */
+    html[data-theme="dark"] {
+      --bg: #12181a;
+      --bg-accent: #16201e;
+      --surface: #1b2422;
+      --surface-alt: #202b28;
+      --ink: #e8efed;
+      --ink-soft: #a8b8b3;
+      --line: #33403d;
+      --line-soft: #2a3633;
+      --brand: #4db8a0;
+      --brand-dark: #6fd1ba;
+      --brand-pale: #173530;
+      --danger: #ff8a8a;
+      --danger-pale: #3a2323;
+      --warn-pale: #332d15;
+      --warn-line: #6b5d2a;
+      --warn-ink: #f2d67a;
+      --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 6px 16px rgba(0,0,0,0.25);
+    }
+    html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea {
+      background: #232f2c; color: var(--ink); border-color: #3d4d49;
+    }
+    html[data-theme="dark"] input::placeholder { color: #7d8f8a; }
+    html[data-theme="dark"] .btn-secondary { background: #263330; color: #dbe8e4; border-color: #3d4d49; }
+    html[data-theme="dark"] .btn-secondary:hover { background: #2f403c; }
+    html[data-theme="dark"] .btn-ghost:hover { background: #263330; }
+    html[data-theme="dark"] th { background: #202b28; color: #a8b8b3; }
+    html[data-theme="dark"] tbody tr:hover { background: #222e2b; }
+    html[data-theme="dark"] .scan-box { background: #1e2926; border-color: #33403d; }
+    html[data-theme="dark"] .pill { background: #1e2b28; border-color: #33403d; color: #9fd8c6; }
+    html[data-theme="dark"] .kpi { background: #1b2422; border-color: #33403d; }
+    html[data-theme="dark"] .kpi-value { color: #7fd8bf; }
+    html[data-theme="dark"] .tipo-card { background: #1b2422; border-color: #33403d; }
+    html[data-theme="dark"] .tipo-card .tipo-num { color: #e8efed; }
+    html[data-theme="dark"] .cad-list { background: #1b2422; border-color: var(--line); }
+    html[data-theme="dark"] .cad-list li { border-color: #2a3633; }
+    html[data-theme="dark"] .report-periodo { background: #1e2926; border-color: #33403d; color: #a8b8b3; }
+    html[data-theme="dark"] .report-periodo strong { color: #e8efed; }
+    html[data-theme="dark"] .msg.ok { background: #173530; color: #8fd8bf; border-color: #2a5a4c; }
+    html[data-theme="dark"] .msg.err { background: #3a2323; color: #ff9a9a; border-color: #5a2e2e; }
+    html[data-theme="dark"] .chart-track { background: #2a3633; }
+    html[data-theme="dark"] .chart-label, html[data-theme="dark"] .chart-num { color: #e8efed; }
+    html[data-theme="dark"] .page-header h1 { color: #d8efe8; }
+    html[data-theme="dark"] .card-header h2, html[data-theme="dark"] .section-title { color: #d8efe8; }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.45;
+      font-size: 15px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1360px; margin: 0 auto; padding: 28px 20px 48px; }
+
+    /* Header */
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+      margin-bottom: 24px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand-mark {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .brand-icon {
+      width: 46px;
+      height: 46px;
+      background: var(--brand);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .brand-icon svg { width: 24px; height: 24px; display: block; }
+    .page-header h1 {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 700;
+      color: #183b35;
+      letter-spacing: -0.01em;
+    }
+    .page-header .sub {
+      margin: 4px 0 0;
+      color: var(--ink-soft);
+      font-size: 14px;
+    }
+    .header-meta {
+      text-align: right;
+      font-size: 13px;
+      color: var(--ink-soft);
+      padding-top: 4px;
+    }
+    .header-meta strong { color: var(--ink); display: block; font-size: 13px; margin-bottom: 2px; }
+    @media (max-width: 700px) {
+      .page-header { flex-direction: column; align-items: flex-start; }
+      .header-meta { text-align: left; padding-top: 0; }
+    }
+
+    /* Layout */
+    .grid { display: grid; grid-template-columns: 430px minmax(0, 1fr); gap: 24px; align-items: start; }
+    @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+    .card-pad { padding: 22px; }
+    .card-header {
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--line-soft);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .card-header h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      color: #1e3d38;
+    }
+    .card-header .desc {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--ink-soft);
+    }
+    .section-kicker {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--brand);
+      margin-bottom: 6px;
+    }
+
+    /* Form */
+    .form-section { margin-bottom: 20px; }
+    .form-section:last-child { margin-bottom: 0; }
+    .form-section-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #5c6d69;
+      margin: 0 0 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line-soft);
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #3d4a52;
+    }
+    .req { color: #c44b4b; margin-left: 2px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cfd9da;
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      font-family: inherit;
+      background: #fff;
+      color: var(--ink);
+      transition: border-color 0.15s, box-shadow 0.15s;
+      min-height: 42px;
+    }
+    input::placeholder { color: #9aa6aa; }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: #7fb5a8;
+      box-shadow: 0 0 0 3px rgba(31,106,90,0.08);
+    }
+    .field { margin-bottom: 14px; }
+    .field:last-child { margin-bottom: 0; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+    /* Gráficos simples do relatório */
+    .chart { margin-top: 6px; }
+    .chart-row { display: grid; grid-template-columns: 110px 1fr 44px; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 13px; }
+    .chart-label { color: #3d4a52; font-weight: 600; }
+    .chart-track { background: #eef2f2; border-radius: 6px; height: 20px; overflow: hidden; }
+    .chart-fill { height: 100%; background: var(--brand); border-radius: 6px; min-width: 2px; }
+    .chart-fill.falta { background: #c44b4b; }
+    .chart-fill.sobra { background: #d9a91f; }
+    .chart-fill.trocada { background: #5b84c4; }
+    .chart-fill.outro { background: #8a9a97; }
+    .chart-num { text-align: right; font-weight: 700; color: #1f3f39; font-variant-numeric: tabular-nums; }
+    .chart-sub { font-size: 13px; color: var(--ink-soft); margin: 14px 0 8px; font-weight: 700; }
+
+    @media (max-width: 640px) { .row2, .row3 { grid-template-columns: 1fr; } }
+    .help { margin-top: 5px; font-size: 12px; color: var(--ink-soft); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+      white-space: nowrap;
+    }
+    .btn:focus-visible { outline: 2px solid #7fb5a8; outline-offset: 2px; }
+    .btn-primary { background: var(--brand); color: #fff; }
+    .btn-primary:hover { background: var(--brand-dark); }
+    .btn-primary.btn-block { width: 100%; padding: 12px 18px; }
+    .btn-secondary { background: #f6f8f8; color: #2f4542; border-color: #d2dcdd; }
+    .btn-secondary:hover { background: #eef2f2; border-color: #bfcacc; }
+    .btn-ghost { background: transparent; color: var(--ink-soft); border-color: transparent; padding: 8px 10px; }
+    .btn-ghost:hover { background: #f5f7f7; color: var(--ink); }
+    .btn-danger { background: transparent; color: var(--danger); border-color: #ebcdcd; padding: 7px 10px; font-size: 13px; }
+    .btn-danger:hover { background: var(--danger-pale); }
+    .btn-sm { padding: 8px 13px; font-size: 13px; }
+    .btn-link { background: transparent; border: none; color: var(--brand); padding: 6px 0; font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+    .actions-inline { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* Messages */
+    .msg { margin-top: 14px; padding: 11px 14px; border-radius: var(--radius-sm); font-size: 14px; display: none; }
+    .msg.ok { display: block; background: #edf7f4; color: #1f5f4f; border: 1px solid #cfe5dd; }
+    .msg.err { display: block; background: #fbefef; color: #8f3333; border: 1px solid #f0d3d3; }
+    .msg.warn { display: block; background: var(--warn-pale); color: var(--warn-ink); border: 1px solid var(--warn-line); }
+    .edit-bar { margin-top: 12px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--warn-pale); border: 1px solid var(--warn-line); color: var(--warn-ink); font-size: 13px; display:none; }
+    .edit-bar.show { display:block; }
+
+    /* Scan box */
+    .scan-box { padding: 16px; background: #f8faf9; border: 1px solid #dbe7e4; border-radius: 8px; }
+    .scan-row { display:flex; gap:8px; flex-wrap:wrap; align-items: center; }
+    .scan-area { margin-top: 12px; }
+    .scan-area video { width: 100%; max-height: 260px; background: #1a1a1a; border-radius: 8px; object-fit: cover; display: block; }
+    .scan-status { margin-top: 10px; font-size: 13px; color: #4f6360; min-height: 18px; line-height: 1.5; }
+    .scan-ok { color: #1e5f4f; font-weight: 600; }
+    .paste-area { margin-top: 12px; }
+    .paste-area textarea { width: 100%; padding: 10px 12px; border: 1px solid #cfd8d6; border-radius: var(--radius-sm); font-size: 14px; font-family: inherit; resize: vertical; min-height: 72px; }
+
+    /* Filters / summary */
+    .toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 16px; }
+    .toolbar .field { margin-bottom: 0; min-width: 170px; flex: 1; }
+    .toolbar .field-auto { flex: 0 0 auto; min-width: auto; }
+    .summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .pill { background: #f2f7f6; border: 1px solid #dbe8e5; color: #2e5a51; padding: 7px 12px; border-radius: 6px; font-size: 13px; font-weight: 600; }
+    .pill strong { font-weight: 700; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 760px; }
+    th, td { padding: 12px 12px; text-align: left; border-bottom: 1px solid #e6ecec; vertical-align: middle; }
+    th {
+      background: #f6f9f9;
+      color: #4a5e5b;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      border-bottom: 1px solid #dbe4e5;
+      white-space: nowrap;
+    }
+    tbody tr:hover { background: #fafcfc; }
+    tr:last-child td { border-bottom: none; }
+    .empty { padding: 32px 16px; text-align: center; color: var(--ink-soft); font-size: 14px; }
+    .tag { display: inline-block; padding: 4px 10px; border-radius: 5px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .tag-falta { background: #fdeaea; color: #a33a3a; }
+    .tag-sobra { background: #fff6db; color: #8a5e00; }
+    .tag-trocada { background: #eaf1ff; color: #345d9a; }
+    .tag-outro { background: #f2f2f2; color: #555; }
+
+    /* Report */
+    .report-card { margin-top: 24px; }
+    .report-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px; align-items: flex-start; }
+    .report-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+    .report-actions .field { margin-bottom: 0; min-width: 200px; }
+    .report-top { padding: 0 22px 22px; }
+    .report-periodo {
+      padding: 12px 16px;
+      background: #f7fafa;
+      border: 1px solid #dfe8e7;
+      border-radius: 8px;
+      color: #49605c;
+      font-size: 14px;
+      margin-bottom: 16px;
+    }
+    .report-periodo strong { color: #1f3f39; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    @media (max-width: 800px) { .kpi-grid { grid-template-columns: 1fr; } }
+    .kpi {
+      background: #fff;
+      border: 1px solid #dce7e5;
+      border-radius: 8px;
+      padding: 18px 20px;
+      position: relative;
+    }
+    .kpi::before {
+      content: "";
+      position: absolute;
+      left: 0; top: 16px; bottom: 16px;
+      width: 4px;
+      background: var(--brand);
+      border-radius: 2px;
+    }
+    .kpi-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #647673; margin-bottom: 8px; padding-left: 10px; }
+    .kpi-value { font-size: 32px; font-weight: 700; color: #1f5f52; line-height: 1.1; padding-left: 10px; font-variant-numeric: tabular-nums; }
+    .kpi-value-sm { font-size: 22px; line-height: 1.2; }
+
+    .report-block { padding: 22px; border-top: 1px solid var(--line-soft); }
+    .block-head { margin-bottom: 14px; }
+    .section-title { margin: 0; font-size: 17px; font-weight: 700; color: #1f3f39; }
+    .block-sub { margin: 4px 0 0; font-size: 13px; color: var(--ink-soft); }
+
+    .table-ranking th.col-pos, .table-ranking td.col-pos { width: 100px; text-align: center; }
+    .table-ranking th.col-qtd, .table-ranking td.col-qtd { width: 190px; text-align: center; }
+    .table-ranking td.col-qtd { font-size: 16px; font-weight: 700; color: #1f3f39; font-variant-numeric: tabular-nums; }
+    .pos-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; padding: 4px 10px; border-radius: 5px; font-weight: 700; font-size: 13px; background: #f0f3f3; color: #556665; }
+    .pos-1 { background: #faf0d8; color: #8a5d00; }
+    .pos-2 { background: #eff1f3; color: #5a6570; }
+    .pos-3 { background: #f6ece5; color: #7a4e34; }
+    .top-row td { background: #fbfdfc; }
+
+    .tipo-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 900px) { .tipo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 480px) { .tipo-grid { grid-template-columns: 1fr; } }
+    .tipo-card { border: 1px solid #dbe6e3; border-radius: 8px; padding: 16px 18px; background: #fff; }
+    .tipo-card .tipo-label { font-size: 13px; color: #5a6a67; margin-bottom: 6px; font-weight: 600; }
+    .tipo-card .tipo-num { font-size: 28px; font-weight: 700; color: #243b37; font-variant-numeric: tabular-nums; }
+    .tipo-card.falta { border-left: 4px solid #d98a8a; }
+    .tipo-card.sobra { border-left: 4px solid #e3c96a; }
+    .tipo-card.trocada { border-left: 4px solid #8faee0; }
+    .tipo-card.outro { border-left: 4px solid #bdbdbd; }
+
+    /* Cadastros / backup */
+    .cad-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    @media (max-width: 800px) { .cad-grid { grid-template-columns: 1fr; } }
+    .cad-panel h3 { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: #304542; }
+    .cad-add { display: flex; gap: 8px; }
+    .cad-add input { flex: 1; }
+    .cad-list { list-style: none; margin: 12px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; max-height: 240px; overflow: auto; background: #fff; }
+    .cad-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid #edf1f1; font-size: 14px; }
+    .cad-list li:last-child { border-bottom: none; }
+    .cad-empty { padding: 16px; color: var(--ink-soft); font-size: 13px; text-align: center; }
+
+    .muted { color: var(--ink-soft); }
+    .small { font-size: 13px; color: var(--ink-soft); line-height: 1.6; }
+    .hidden { display: none !important; }
+    .footnote { margin-top: 16px; font-size: 12px; color: #6a7a78; line-height: 1.6; }
+    .divider { height: 1px; background: var(--line-soft); margin: 20px 0; }
+
+    @media (max-width: 640px) {
+      body { font-size: 17px; }
+      .wrap { padding: 18px 14px 36px; }
+      .card-pad, .report-block { padding: 18px; }
+      .card-header { padding: 16px 18px; }
+      .report-top { padding: 0 18px 18px; }
+      .page-header h1 { font-size: 24px; }
+      .page-header .sub { font-size: 15px; }
+      input, select, textarea { font-size: 16px; min-height: 48px; padding: 12px 14px; }
+      .btn { font-size: 16px; min-height: 48px; padding: 12px 18px; }
+      .btn-sm { font-size: 15px; min-height: 44px; }
+      .btn-primary.btn-block { padding: 14px 18px; font-size: 17px; }
+      label { font-size: 15px; }
+      table { font-size: 14px; }
+      th, td { padding: 12px 10px; }
+      .kpi-value { font-size: 36px; }
+      .chart-row { font-size: 15px; }
+    }
+
+    @media print {
+      body { background: #fff; }
+      .no-print { display: none !important; }
+      .wrap { max-width: none; padding: 0; margin: 0; }
+      .card { box-shadow: none; border: none; }
+      .card-header, .report-block, .report-top { padding-left: 0; padding-right: 0; }
+      .table-wrap { border: 1px solid #bbb; overflow: visible; }
+      table { min-width: 0; font-size: 11px; }
+      th, td { padding: 7px 8px; }
+      .kpi { border: 1px solid #bbb; }
+      @page { margin: 14mm; }
+    }
+  </style>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <header class="page-header no-print">
+      <div class="brand-mark">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1"/>
+            <path d="M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2"/>
+            <path d="M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2"/>
+            <path d="m9 14 2 2 4-5"/>
+            <circle cx="17.5" cy="15.5" r="2.5"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Controle de Erros na Conferência</h1>
+          <p class="sub">Registro de divergências na separação e relatório semanal para a gerência.</p>
+        </div>
+      </div>
+      <div class="header-meta">
+        <strong>Distribuidora</strong>
+        <span>Conferência de pedidos</span>
+        <div style="margin-top:10px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btnTema">🌙 Modo escuro</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card no-print" aria-labelledby="titulo-form">
+        <div class="card-header">
+          <div>
+            <span class="section-kicker">Lançamento</span>
+            <h2 id="titulo-form">Registrar erro</h2>
+            <p class="desc">Preencha os dados da divergência encontrada na conferência.</p>
+          </div>
+        </div>
+        <div class="card-pad">
+          <form id="formErro" autocomplete="off">
+            <input type="hidden" id="editId">
+
+            <div class="form-section">
+              <p class="form-section-title">Identificação</p>
+              <div class="row2">
+                <div class="field">
+                  <label for="data">Data da conferência <span class="req">*</span></label>
+                  <input type="date" id="data" required>
+                </div>
+                <div class="field">
+                  <label for="conferente">Conferente <span class="req">*</span></label>
+                  <input type="text" id="conferente" placeholder="Nome do conferente" required maxlength="80" list="listaConferentes">
+                  <datalist id="listaConferentes"></datalist>
+                </div>
+              </div>
+              <div class="field">
+                <label for="separador">Separador <span class="req">*</span></label>
+                <input type="text" id="separador" placeholder="Nome do separador" required maxlength="80" list="listaSeparadores">
+                <datalist id="listaSeparadores"></datalist>
+              </div>
+            </div>
+
+            <div class="form-section">
+              <p class="form-section-title">Leitura da etiqueta</p>
+              <div class="field">
+                <div class="scan-box">
+                  <div class="scan-row">
+                    <button type="button" class="btn btn-primary btn-sm" id="btnScanRapido">Leitura rápida — só pedido e O.S.</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnScanCamera">Ler com câmera</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnScanFoto">Tirar foto da etiqueta</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnScanParar" style="display:none;">Parar câmera</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnScanColar">Colar texto</button>
+                  </div>
+                  <input type="file" id="scanFotoInput" accept="image/*" capture="environment" class="hidden">
+                  <div class="scan-area hidden" id="scanArea">
+                    <video id="scanVideo" autoplay playsinline muted></video>
+                  </div>
+                  <div class="paste-area hidden" id="pasteArea">
+                    <textarea id="scanTexto" rows="3" placeholder="Cole aqui o texto ou código da etiqueta (ex.: Pedido 12345 OS 9876)"></textarea>
+                    <div class="scan-row" style="margin-top:10px;">
+                      <button type="button" class="btn btn-primary btn-sm" id="btnLerTexto">Preencher pedido e OS</button>
+                    </div>
+                  </div>
+                  <div class="scan-status" id="scanStatus">Leitura rápida: tira a foto e lê só o número do pedido e a O.S. do texto impresso da etiqueta, sem ler o resto. A câmera lê o código de barras e a foto lê o código e depois o texto. Também é possível colar o texto.</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-section">
+              <p class="form-section-title">Dados do erro</p>
+              <div class="row3">
+                <div class="field">
+                  <label for="pedido">Nº do pedido <span class="req">*</span></label>
+                  <input type="text" id="pedido" placeholder="Ex.: 12345" required maxlength="40">
+                </div>
+                <div class="field">
+                  <label for="os">Nº da OS <span class="req">*</span></label>
+                  <input type="text" id="os" placeholder="Ex.: 9876" required maxlength="40">
+                </div>
+                <div class="field">
+                  <label for="qtd">Quantidade</label>
+                  <input type="number" id="qtd" placeholder="Ex.: 2" min="1" step="1" inputmode="numeric">
+                </div>
+              </div>
+              <div class="field">
+                <label for="produto">Produto / item</label>
+                <input type="text" id="produto" placeholder="Ex.: Arroz 5kg" maxlength="100">
+              </div>
+              <div class="row2">
+                <div class="field">
+                  <label for="tipo">Tipo de erro <span class="req">*</span></label>
+                  <select id="tipo" required>
+                    <option value="">Selecione...</option>
+                    <option value="Falta">Falta</option>
+                    <option value="Sobra">Sobra</option>
+                    <option value="Trocada">Trocada</option>
+                    <option value="Outro">Outro</option>
+                  </select>
+                </div>
+                <div class="field" id="campoOutro" style="display:none;">
+                  <label for="tipoOutro">Qual foi o erro? <span class="req">*</span></label>
+                  <input type="text" id="tipoOutro" placeholder="Descreva o tipo de erro" maxlength="60">
+                </div>
+              </div>
+              <div class="field">
+                <label for="obs">Observação</label>
+                <input type="text" id="obs" placeholder="Detalhe adicional (opcional)" maxlength="120">
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block" id="btnSalvar">Salvar anotação</button>
+            <div class="actions-inline" style="margin-top:10px; justify-content: space-between;">
+              <button type="button" class="btn-link" id="btnCancelarEdicao" style="display:none;">Cancelar edição</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnLimparForm">Limpar campos</button>
+            </div>
+            <div id="editBar" class="edit-bar">Você está editando uma anotação. Ao salvar, as alterações serão aplicadas.</div>
+            <div id="msgForm" class="msg" role="status" aria-live="polite"></div>
+          </form>
+          <p class="footnote">Os dados ficam salvos neste navegador. Para segurança, faça backup periodicamente.</p>
+        </div>
+      </section>
+
+      <section class="card no-print" aria-labelledby="titulo-lista">
+        <div class="card-header">
+          <div>
+            <span class="section-kicker">Histórico</span>
+            <h2 id="titulo-lista">Anotações registradas</h2>
+            <p class="desc">Consulte, filtre e edite os lançamentos realizados.</p>
+          </div>
+        </div>
+        <div class="card-pad">
+          <div class="toolbar">
+            <div class="field">
+              <label for="filtroSemanaLista">Semana</label>
+              <input type="week" id="filtroSemanaLista">
+            </div>
+            <div class="field">
+              <label for="filtroNomeLista">Separador</label>
+              <input type="text" id="filtroNomeLista" placeholder="Filtrar por nome">
+            </div>
+            <div class="field">
+              <label for="filtroTipoLista">Tipo de erro</label>
+              <select id="filtroTipoLista">
+                <option value="">Todos</option>
+                <option value="Falta">Falta</option>
+                <option value="Sobra">Sobra</option>
+                <option value="Trocada">Trocada</option>
+                <option value="Outro">Outro</option>
+              </select>
+            </div>
+            <div class="field field-auto">
+              <label>&nbsp;</label>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnLimparFiltros">Limpar filtros</button>
+            </div>
+          </div>
+          <div class="summary" id="resumoListaPills"></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th>Conferente</th>
+                  <th>Separador</th>
+                  <th>Pedido</th>
+                  <th>OS</th>
+                  <th>Produto</th>
+                  <th>Qtd.</th>
+                  <th>Erro</th>
+                  <th>Obs.</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyLista">
+                <tr><td colspan="10" class="empty">Nenhuma anotação ainda.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="card report-card" aria-labelledby="titulo-relatorio">
+      <div id="reportPrintArea">
+        <div class="card-header report-header">
+          <div>
+            <span class="section-kicker">Gestão</span>
+            <h2 id="titulo-relatorio">Relatório semanal</h2>
+            <p class="desc">Resumo da semana e ranking de erros por separador.</p>
+          </div>
+          <div class="report-actions no-print">
+            <div class="field">
+              <label for="semanaRelatorio">Semana do relatório</label>
+              <input type="week" id="semanaRelatorio">
+            </div>
+            <div class="field field-auto">
+              <label>&nbsp;</label>
+              <button type="button" class="btn btn-primary btn-sm" id="btnPdfRanking">PDF ranking (só erros)</button>
+            </div>
+            <div class="field field-auto">
+              <label>&nbsp;</label>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnPdfDetalhado">PDF detalhado</button>
+            </div>
+            <div class="field field-auto">
+              <label>&nbsp;</label>
+              <button type="button" class="btn btn-primary btn-sm" id="btnWhatsRanking">📱 WhatsApp (ranking)</button>
+            </div>
+            <div class="field field-auto">
+              <label>&nbsp;</label>
+              <button type="button" class="btn btn-primary btn-sm" id="btnWhatsDetalhado">📱 WhatsApp (detalhado)</button>
+            </div>
+            <div class="field field-auto">
+              <label>&nbsp;</label>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnCsv">Exportar CSV</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="report-top">
+          <div class="report-periodo" id="reportPeriodo"><strong>Período:</strong> Selecione uma semana para ver o relatório.</div>
+          <div class="kpi-grid">
+            <div class="kpi">
+              <div class="kpi-label">Total de erros</div>
+              <div class="kpi-value" id="kpiTotal">0</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">Separadores com erro</div>
+              <div class="kpi-value" id="kpiSeparadores">0</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">Tipo mais comum</div>
+              <div class="kpi-value kpi-value-sm" id="kpiTipo">-</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="report-block">
+          <div class="block-head">
+            <h3 class="section-title">Ranking de separadores</h3>
+            <p class="block-sub">Ordenado por quantidade de erros na semana selecionada.</p>
+          </div>
+          <div class="table-wrap">
+            <table class="table-ranking">
+              <thead>
+                <tr>
+                  <th class="col-pos">Posição</th>
+                  <th>Separador</th>
+                  <th class="col-qtd">Quantidade de erros</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyRanking">
+                <tr><td colspan="3" class="empty">Sem dados para a semana selecionada.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="report-block">
+          <div class="block-head">
+            <h3 class="section-title">Erros por tipo</h3>
+            <p class="block-sub">Distribuição das anotações por tipo de divergência.</p>
+          </div>
+          <div class="tipo-grid" id="resumoTipoCards">
+            <div class="tipo-card falta"><div class="tipo-label">Falta</div><div class="tipo-num" id="tipoFalta">0</div></div>
+            <div class="tipo-card sobra"><div class="tipo-label">Sobra</div><div class="tipo-num" id="tipoSobra">0</div></div>
+            <div class="tipo-card trocada"><div class="tipo-label">Trocada</div><div class="tipo-num" id="tipoTrocada">0</div></div>
+            <div class="tipo-card outro"><div class="tipo-label">Outros</div><div class="tipo-num" id="tipoOutroCount">0</div></div>
+          </div>
+        </div>
+
+        <div class="report-block">
+          <div class="block-head">
+            <h3 class="section-title">Gráficos da semana</h3>
+            <p class="block-sub">Visual rápido dos erros no período selecionado.</p>
+          </div>
+          <p class="chart-sub">Erros por tipo</p>
+          <div class="chart" id="graficoTipo"></div>
+          <p class="chart-sub">Erros por dia da semana</p>
+          <div class="chart" id="graficoDia"></div>
+        </div>
+
+        <div class="report-block">
+          <div class="block-head">
+            <h3 class="section-title">Detalhamento das anotações</h3>
+            <p class="block-sub">Lista completa dos erros registrados no período (incluída no PDF detalhado).</p>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th>Conferente</th>
+                  <th>Separador</th>
+                  <th>Pedido</th>
+                  <th>OS</th>
+                  <th>Produto</th>
+                  <th>Qtd.</th>
+                  <th>Tipo de erro</th>
+                  <th>Observação</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyDetalhe">
+                <tr><td colspan="9" class="empty">Sem dados para a semana selecionada.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="footnote no-print">Use <strong>PDF ranking (só erros)</strong> para enviar à gerência o resumo por separador. Use <strong>PDF detalhado</strong> quando precisar da lista completa de anotações. Os botões <strong>WhatsApp (ranking)</strong> e <strong>WhatsApp (detalhado)</strong> geram o PDF e abrem o compartilhamento direto no WhatsApp — no celular, escolha o contato ou grupo na tela de compartilhar.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card no-print" style="margin-top:24px;" aria-labelledby="titulo-cadastros">
+      <div class="card-header">
+        <div>
+          <span class="section-kicker">Configuração</span>
+          <h2 id="titulo-cadastros">Cadastros</h2>
+          <p class="desc">Mantenha a lista de separadores e conferentes para agilizar os lançamentos.</p>
+        </div>
+      </div>
+      <div class="card-pad">
+        <div class="cad-grid">
+          <div class="cad-panel">
+            <h3>Separadores</h3>
+            <div class="cad-add">
+              <input type="text" id="novoSeparador" placeholder="Nome do separador" maxlength="80">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnAddSeparador">Adicionar</button>
+            </div>
+            <ul class="cad-list" id="listaCadSeparadores"></ul>
+          </div>
+          <div class="cad-panel">
+            <h3>Conferentes</h3>
+            <div class="cad-add">
+              <input type="text" id="novoConferente" placeholder="Nome do conferente" maxlength="80">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnAddConferente">Adicionar</button>
+            </div>
+            <ul class="cad-list" id="listaCadConferentes"></ul>
+          </div>
+        </div>
+        <div id="msgCad" class="msg" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="card no-print" style="margin-top:24px;" aria-labelledby="titulo-backup">
+      <div class="card-header">
+        <div>
+          <span class="section-kicker">Segurança</span>
+          <h2 id="titulo-backup">Backup dos dados</h2>
+          <p class="desc">Exporte uma cópia dos dados ou restaure um backup salvo anteriormente.</p>
+        </div>
+      </div>
+      <div class="card-pad">
+        <p class="small" style="margin-top:0;">O backup inclui as anotações e os cadastros. Guarde o arquivo em local seguro (pen drive, e-mail ou nuvem).</p>
+        <div class="actions-inline">
+          <button type="button" class="btn btn-secondary btn-sm" id="btnBackup">Baixar backup</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnRestaurar">Restaurar backup</button>
+          <input type="file" id="inputBackup" accept=".json,application/json" class="hidden">
+        </div>
+        <div id="msgBackup" class="msg" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var STORAGE_KEY = 'conferencia_erros_v1';
+      var CAD_KEY = 'conferencia_cadastros_v1';
+
+      function uid() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
+
+      function load() {
+        try {
+          var raw = localStorage.getItem(STORAGE_KEY);
+          var data = raw ? JSON.parse(raw) : [];
+          return Array.isArray(data) ? data : [];
+        } catch (e) { return []; }
+      }
+      function save(data) { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+
+      function loadCadastros() {
+        try {
+          var raw = localStorage.getItem(CAD_KEY);
+          var data = raw ? JSON.parse(raw) : null;
+          if (!data || typeof data !== 'object') data = {};
+          return {
+            separadores: Array.isArray(data.separadores) ? data.separadores : [],
+            conferentes: Array.isArray(data.conferentes) ? data.conferentes : []
+          };
+        } catch (e) {
+          return { separadores: [], conferentes: [] };
+        }
+      }
+      function saveCadastros() { localStorage.setItem(CAD_KEY, JSON.stringify(cadastros)); }
+      function normNome(s) { return String(s || '').trim().replace(/\s+/g, ' '); }
+      function keyNome(s) { return normNome(s).toLocaleLowerCase('pt-BR'); }
+      function ordenarNomes(arr) {
+        return arr.slice().sort(function(a,b){ var aa=keyNome(a), bb=keyNome(b); return aa<bb?-1:aa>bb?1:0; });
+      }
+      function addNomeUnico(arr, nome) {
+        var n = normNome(nome);
+        if (!n) return { arr: arr, added: false, nome: n };
+        var k = keyNome(n);
+        for (var i=0;i<arr.length;i++){ if (keyNome(arr[i]) === k) return { arr: arr, added: false, nome: arr[i] }; }
+        var next = arr.slice();
+        next.push(n);
+        return { arr: ordenarNomes(next), added: true, nome: n };
+      }
+      function escapeHtml(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+      function pad(n) { return n < 10 ? '0' + n : '' + n; }
+      function todayISO() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+      function formatDateBR(iso) {
+        if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso || '';
+        var p = iso.split('-'); return p[2] + '/' + p[1] + '/' + p[0];
+      }
+      function isoWeekFromDate(isoDate) {
+        if (!isoDate) return '';
+        var parts = isoDate.split('-');
+        var d = new Date(Date.UTC(+parts[0], +parts[1] - 1, +parts[2]));
+        if (isNaN(d.getTime())) return '';
+        var day = d.getUTCDay() || 7;
+        d.setUTCDate(d.getUTCDate() + 4 - day);
+        var yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+        var weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+        return d.getUTCFullYear() + '-W' + pad(weekNo);
+      }
+      function currentISOWeek() { return isoWeekFromDate(todayISO()); }
+      function weekRangeLabel(weekStr) {
+        var m = /^(\d{4})-W(\d{2})$/.exec(weekStr || '');
+        if (!m) return weekStr || 'Todas as semanas';
+        var year = +m[1], week = +m[2];
+        var jan4 = new Date(Date.UTC(year, 0, 4));
+        var day = jan4.getUTCDay() || 7;
+        var monday = new Date(jan4);
+        monday.setUTCDate(jan4.getUTCDate() - day + 1 + (week - 1) * 7);
+        var sunday = new Date(monday);
+        sunday.setUTCDate(monday.getUTCDate() + 6);
+        function fmt(d) { return pad(d.getUTCDate()) + '/' + pad(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear(); }
+        return fmt(monday) + ' a ' + fmt(sunday) + ' (Semana ' + pad(week) + '/' + year + ')';
+      }
+      function normalizeName(name) { return String(name || '').trim().replace(/\s+/g, ' '); }
+      function nameKey(name) { return normalizeName(name).toLocaleLowerCase('pt-BR'); }
+      function tipoClass(tipo) {
+        var t = (tipo || '').toLowerCase();
+        if (t === 'falta') return 'tag-falta';
+        if (t === 'sobra') return 'tag-sobra';
+        if (t === 'trocada') return 'tag-trocada';
+        return 'tag-outro';
+      }
+      function showMsg(elId, text, kind) {
+        var el = document.getElementById(elId);
+        el.textContent = text;
+        el.className = 'msg ' + (kind || 'ok');
+        clearTimeout(el._t);
+        el._t = setTimeout(function () { el.className = 'msg'; el.textContent = ''; }, 3500);
+      }
+
+      // Modo escuro: usa o salvo, ou o do sistema na primeira vez
+      var temaSalvo = null;
+      try { temaSalvo = localStorage.getItem('conferencia_tema'); } catch (e) {}
+      var temaInicial = temaSalvo || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      function aplicarTema(tema) {
+        document.documentElement.setAttribute('data-theme', tema);
+        var btn = document.getElementById('btnTema');
+        if (btn) btn.textContent = tema === 'dark' ? '☀️ Modo claro' : '🌙 Modo escuro';
+        try { localStorage.setItem('conferencia_tema', tema); } catch (e) {}
+      }
+      aplicarTema(temaInicial);
+      document.getElementById('btnTema').addEventListener('click', function () {
+        var atual = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        aplicarTema(atual);
+      });
+
+      var records = load();
+      var cadastros = loadCadastros();
+      (function seedCadastrosFromRecords(){
+        var changed = false;
+        records.forEach(function(r){
+          if (r.separador) { var rs = addNomeUnico(cadastros.separadores, r.separador); if (rs.added) { cadastros.separadores = rs.arr; changed = true; } }
+          if (r.conferente) { var rc = addNomeUnico(cadastros.conferentes, r.conferente); if (rc.added) { cadastros.conferentes = rc.arr; changed = true; } }
+        });
+        if (changed) saveCadastros();
+      })();
+      var form = document.getElementById('formErro');
+      var editIdEl = document.getElementById('editId');
+      var dataEl = document.getElementById('data');
+      var conferenteEl = document.getElementById('conferente');
+      var separadorEl = document.getElementById('separador');
+      var pedidoEl = document.getElementById('pedido');
+      var osEl = document.getElementById('os');
+      var qtdEl = document.getElementById('qtd');
+      var produtoEl = document.getElementById('produto');
+      var tipoEl = document.getElementById('tipo');
+      var tipoOutroEl = document.getElementById('tipoOutro');
+      var campoOutro = document.getElementById('campoOutro');
+      var obsEl = document.getElementById('obs');
+      var filtroSemanaLista = document.getElementById('filtroSemanaLista');
+      var filtroNomeLista = document.getElementById('filtroNomeLista');
+      var filtroTipoLista = document.getElementById('filtroTipoLista');
+      var semanaRelatorio = document.getElementById('semanaRelatorio');
+
+      dataEl.value = todayISO();
+      var cw = currentISOWeek();
+      filtroSemanaLista.value = cw;
+      semanaRelatorio.value = cw;
+
+      function getSeparadorNames() {
+        var seen = {};
+        var names = [];
+        (cadastros.separadores || []).forEach(function (n) {
+          var k = keyNome(n); if (k && !seen[k]) { seen[k] = true; names.push(normNome(n)); }
+        });
+        records.forEach(function (r) {
+          var k = keyNome(r.separador);
+          if (k && !seen[k]) { seen[k] = true; names.push(normNome(r.separador)); }
+        });
+        return ordenarNomes(names);
+      }
+      function getConferenteNames() {
+        var seen = {};
+        var names = [];
+        (cadastros.conferentes || []).forEach(function (n) {
+          var k = keyNome(n); if (k && !seen[k]) { seen[k] = true; names.push(normNome(n)); }
+        });
+        records.forEach(function (r) {
+          var k = keyNome(r.conferente);
+          if (k && !seen[k]) { seen[k] = true; names.push(normNome(r.conferente)); }
+        });
+        return ordenarNomes(names);
+      }
+      function updateSeparadorDatalist() {
+        var names = getSeparadorNames();
+        document.getElementById('listaSeparadores').innerHTML = names.map(function (n) {
+          return '<option value="' + escapeHtml(n) + '"></option>';
+        }).join('');
+      }
+      function updateConferenteDatalist() {
+        var names = getConferenteNames();
+        document.getElementById('listaConferentes').innerHTML = names.map(function (n) {
+          return '<option value="' + escapeHtml(n) + '"></option>';
+        }).join('');
+      }
+      function renderCadastros() {
+        var sepArr = ordenarNomes(cadastros.separadores || []);
+        var confArr = ordenarNomes(cadastros.conferentes || []);
+        cadastros.separadores = sepArr;
+        cadastros.conferentes = confArr;
+
+        function renderOne(listId, arr, kind, emptyText) {
+          var el = document.getElementById(listId);
+          if (!el) return;
+          if (!arr.length) {
+            el.innerHTML = '<li class="muted" style="padding:12px; border-bottom:none; list-style:none;">' + escapeHtml(emptyText) + '</li>';
+          } else {
+            el.innerHTML = arr.map(function(n){
+              return '<li><span>' + escapeHtml(n) + '</span><button type="button" class="btn btn-danger btn-sm" data-delcad="' + kind + '" data-name="' + escapeHtml(n) + '">Excluir</button></li>';
+            }).join('');
+          }
+        }
+        renderOne('listaCadSeparadores', sepArr, 'separador', 'Nenhum separador cadastrado.');
+        renderOne('listaCadConferentes', confArr, 'conferente', 'Nenhum conferente cadastrado.');
+      }
+
+      tipoEl.addEventListener('change', function () {
+        var isOutro = tipoEl.value === 'Outro';
+        campoOutro.style.display = isOutro ? 'block' : 'none';
+        tipoOutroEl.required = isOutro;
+        if (!isOutro) tipoOutroEl.value = '';
+      });
+
+      function clearForm(keepDate) {
+        var keep = keepDate ? dataEl.value : todayISO();
+        var keepConf = conferenteEl.value;
+        form.reset();
+        dataEl.value = keep;
+        conferenteEl.value = keepConf;
+        editIdEl.value = '';
+        campoOutro.style.display = 'none';
+        tipoOutroEl.required = false;
+        document.getElementById('btnSalvar').textContent = 'Salvar anotação';
+        document.getElementById('btnCancelarEdicao').style.display = 'none';
+        document.getElementById('editBar').className = 'edit-bar';
+      }
+
+      document.getElementById('btnLimparForm').addEventListener('click', function () { clearForm(true); });
+      document.getElementById('btnCancelarEdicao').addEventListener('click', function () { clearForm(true); showMsg('msgForm', 'Edição cancelada.', 'ok'); });
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var data = dataEl.value;
+        var conferente = normalizeName(conferenteEl.value);
+        var separador = normalizeName(separadorEl.value);
+        var pedido = String(pedidoEl.value || '').trim();
+        var os = String(osEl.value || '').trim();
+        var qtd = String(qtdEl.value || '').trim();
+        if (qtd !== '' && (!/^\d+$/.test(qtd) || parseInt(qtd, 10) < 1)) { showMsg('msgForm', 'Quantidade deve ser só número, maior que zero.', 'err'); return; }
+        var produto = String(produtoEl.value || '').trim();
+        var tipo = tipoEl.value;
+        var tipoOutro = normalizeName(tipoOutroEl.value);
+        var obs = String(obsEl.value || '').trim();
+        if (!data || !conferente || !separador || !pedido || !os || !tipo) { showMsg('msgForm', 'Preencha todos os campos obrigatórios (*).', 'err'); return; }
+        if (tipo === 'Outro' && !tipoOutro) { showMsg('msgForm', 'Descreva qual foi o erro.', 'err'); return; }
+        var editIdCheck = editIdEl.value;
+        var dup = records.find(function (r) { return r.id !== editIdCheck && String(r.pedido).trim() === pedido && String(r.os).trim() === os; });
+        if (dup) {
+          var okDup = window.confirm('Já existe um erro registrado com esse pedido e OS:\n\nPedido ' + dup.pedido + ' / OS ' + dup.os + '\n' + formatDateBR(dup.data) + ' · ' + dup.separador + ' · ' + dup.tipo + '\n\nQuer salvar mesmo assim?');
+          if (!okDup) { showMsg('msgForm', 'Lançamento duplicado não salvo. Confira o pedido e a OS.', 'warn'); return; }
+        }
+        var tipoFinal = tipo === 'Outro' ? ('Outro: ' + tipoOutro) : tipo;
+        var editId = editIdEl.value;
+
+        // salva nomes nos cadastros automaticamente
+        var rs = addNomeUnico(cadastros.separadores, separador); cadastros.separadores = rs.arr;
+        var rc = addNomeUnico(cadastros.conferentes, conferente); cadastros.conferentes = rc.arr;
+        saveCadastros();
+
+        if (editId) {
+          var found = false;
+          records = records.map(function (r) {
+            if (r.id !== editId) return r;
+            found = true;
+            return { id: r.id, data: data, conferente: conferente, separador: separador, pedido: pedido, os: os, qtd: qtd, produto: produto, tipo: tipoFinal, tipoBase: tipo === 'Outro' ? 'Outro' : tipo, obs: obs, criadoEm: r.criadoEm || new Date().toISOString(), atualizadoEm: new Date().toISOString() };
+          });
+          if (!found) { showMsg('msgForm', 'Não encontrei essa anotação para editar.', 'err'); return; }
+          save(records);
+          clearForm(true);
+          showMsg('msgForm', 'Anotação atualizada com sucesso.', 'ok');
+        } else {
+          records.push({ id: uid(), data: data, conferente: conferente, separador: separador, pedido: pedido, os: os, qtd: qtd, produto: produto, tipo: tipoFinal, tipoBase: tipo === 'Outro' ? 'Outro' : tipo, obs: obs, criadoEm: new Date().toISOString() });
+          save(records);
+          clearForm(true);
+          separadorEl.focus();
+          showMsg('msgForm', 'Anotação salva com sucesso.', 'ok');
+        }
+        renderAll();
+      });
+
+      filtroSemanaLista.addEventListener('change', renderList);
+      filtroNomeLista.addEventListener('input', renderList);
+      filtroTipoLista.addEventListener('change', renderList);
+      document.getElementById('btnLimparFiltros').addEventListener('click', function () {
+        filtroSemanaLista.value = '';
+        filtroNomeLista.value = '';
+        filtroTipoLista.value = '';
+        renderList();
+      });
+      semanaRelatorio.addEventListener('change', renderReport);
+
+      // Cadastros
+      function adicionarCadastro(tipo) {
+        var input = document.getElementById(tipo === 'conferente' ? 'novoConferente' : 'novoSeparador');
+        var nome = normNome(input.value);
+        if (!nome) { showMsg('msgCad', 'Digite um nome para cadastrar.', 'err'); input.focus(); return; }
+        if (tipo === 'conferente') {
+          var rc = addNomeUnico(cadastros.conferentes, nome);
+          cadastros.conferentes = rc.arr;
+          if (!rc.added) { showMsg('msgCad', 'Esse conferente já está cadastrado.', 'warn'); input.focus(); return; }
+        } else {
+          var rs = addNomeUnico(cadastros.separadores, nome);
+          cadastros.separadores = rs.arr;
+          if (!rs.added) { showMsg('msgCad', 'Esse separador já está cadastrado.', 'warn'); input.focus(); return; }
+        }
+        saveCadastros();
+        input.value = '';
+        renderAll();
+        showMsg('msgCad', (tipo === 'conferente' ? 'Conferente' : 'Separador') + ' cadastrado.', 'ok');
+        input.focus();
+      }
+
+      document.getElementById('btnAddSeparador').addEventListener('click', function () { adicionarCadastro('separador'); });
+      document.getElementById('btnAddConferente').addEventListener('click', function () { adicionarCadastro('conferente'); });
+      document.getElementById('novoSeparador').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); adicionarCadastro('separador'); } });
+      document.getElementById('novoConferente').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); adicionarCadastro('conferente'); } });
+
+      document.getElementById('listaCadSeparadores').addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-delcad]');
+        if (!btn) return;
+        var nome = btn.getAttribute('data-name');
+        var tipo = btn.getAttribute('data-delcad');
+        if (!window.confirm('Excluir "' + nome + '" do cadastro? (As anotações já salvas não serão apagadas.)')) return;
+        if (tipo === 'conferente') cadastros.conferentes = cadastros.conferentes.filter(function(n){ return keyNome(n) !== keyNome(nome); });
+        else cadastros.separadores = cadastros.separadores.filter(function(n){ return keyNome(n) !== keyNome(nome); });
+        saveCadastros();
+        renderAll();
+      });
+      document.getElementById('listaCadConferentes').addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-delcad]');
+        if (!btn) return;
+        var nome = btn.getAttribute('data-name');
+        var tipo = btn.getAttribute('data-delcad');
+        if (!window.confirm('Excluir "' + nome + '" do cadastro? (As anotações já salvas não serão apagadas.)')) return;
+        if (tipo === 'conferente') cadastros.conferentes = cadastros.conferentes.filter(function(n){ return keyNome(n) !== keyNome(nome); });
+        else cadastros.separadores = cadastros.separadores.filter(function(n){ return keyNome(n) !== keyNome(nome); });
+        saveCadastros();
+        renderAll();
+      });
+
+      document.getElementById('tbodyLista').addEventListener('click', function (e) {
+        var delBtn = e.target.closest('[data-del]');
+        var editBtn = e.target.closest('[data-edit]');
+        if (editBtn) {
+          var idE = editBtn.getAttribute('data-edit');
+          var recE = null;
+          for (var i = 0; i < records.length; i++) { if (records[i].id === idE) { recE = records[i]; break; } }
+          if (!recE) return;
+          editIdEl.value = recE.id;
+          dataEl.value = recE.data || todayISO();
+          conferenteEl.value = recE.conferente || '';
+          separadorEl.value = recE.separador || '';
+          pedidoEl.value = recE.pedido || '';
+          osEl.value = recE.os || '';
+          qtdEl.value = recE.qtd || '';
+          produtoEl.value = recE.produto || '';
+          var base = recE.tipoBase || recE.tipo || '';
+          if (base === 'Falta' || base === 'Sobra' || base === 'Trocada') {
+            tipoEl.value = base;
+            campoOutro.style.display = 'none';
+            tipoOutroEl.required = false;
+            tipoOutroEl.value = '';
+          } else {
+            tipoEl.value = 'Outro';
+            campoOutro.style.display = 'block';
+            tipoOutroEl.required = true;
+            var t = recE.tipo || '';
+            tipoOutroEl.value = t.indexOf('Outro: ') === 0 ? t.slice(7) : (base === 'Outro' ? '' : t);
+          }
+          obsEl.value = recE.obs || '';
+          document.getElementById('btnSalvar').textContent = 'Atualizar anotação';
+          document.getElementById('btnCancelarEdicao').style.display = 'inline-block';
+          document.getElementById('editBar').className = 'edit-bar show';
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          separadorEl.focus();
+          return;
+        }
+        if (delBtn) {
+          var id = delBtn.getAttribute('data-del');
+          var rec = null;
+          for (var j = 0; j < records.length; j++) { if (records[j].id === id) { rec = records[j]; break; } }
+          var nome = rec ? rec.separador : 'este registro';
+          var ok = window.confirm('Excluir a anotação de "' + nome + '" (pedido ' + (rec ? rec.pedido : '') + ')?');
+          if (!ok) return;
+          records = records.filter(function (r) { return r.id !== id; });
+          save(records);
+          if (editIdEl.value === id) clearForm(true);
+          renderAll();
+        }
+      });
+
+      function getFilteredForList() {
+        var week = filtroSemanaLista.value;
+        var name = nameKey(filtroNomeLista.value);
+        var tipoFiltro = filtroTipoLista.value;
+        return records.filter(function (r) {
+          if (week && isoWeekFromDate(r.data) !== week) return false;
+          if (name && nameKey(r.separador).indexOf(name) === -1) return false;
+          if (tipoFiltro) {
+            var base = r.tipoBase || r.tipo || '';
+            if (tipoFiltro === 'Outro') { if (base !== 'Outro' && base.indexOf('Outro') !== 0) return false; }
+            else if (base !== tipoFiltro) return false;
+          }
+          return true;
+        }).sort(function (a, b) {
+          if (a.data !== b.data) return a.data < b.data ? 1 : -1;
+          return (a.criadoEm || '') < (b.criadoEm || '') ? 1 : -1;
+        });
+      }
+
+      function countByType(items) {
+        var c = { Falta: 0, Sobra: 0, Trocada: 0, Outro: 0 };
+        items.forEach(function (r) {
+          var base = r.tipoBase || r.tipo || '';
+          if (base === 'Falta') c.Falta++;
+          else if (base === 'Sobra') c.Sobra++;
+          else if (base === 'Trocada') c.Trocada++;
+          else c.Outro++;
+        });
+        return c;
+      }
+
+      function renderList() {
+        var items = getFilteredForList();
+        var tbody = document.getElementById('tbodyLista');
+        var pills = document.getElementById('resumoListaPills');
+        var c = countByType(items);
+        pills.innerHTML = '<span class="pill">' + items.length + (items.length === 1 ? ' anotação' : ' anotações') + '</span>' +
+          '<span class="pill">Falta: ' + c.Falta + '</span>' +
+          '<span class="pill">Sobra: ' + c.Sobra + '</span>' +
+          '<span class="pill">Trocada: ' + c.Trocada + '</span>' +
+          '<span class="pill">Outros: ' + c.Outro + '</span>';
+
+        if (items.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="10" class="empty">Nenhuma anotação encontrada.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = items.map(function (r) {
+          return '<tr>' +
+            '<td>' + escapeHtml(formatDateBR(r.data)) + '</td>' +
+            '<td>' + escapeHtml(r.conferente || '-') + '</td>' +
+            '<td>' + escapeHtml(r.separador) + '</td>' +
+            '<td>' + escapeHtml(r.pedido) + '</td>' +
+            '<td>' + escapeHtml(r.os) + '</td>' +
+            '<td>' + escapeHtml(r.produto || '-') + '</td>' +
+            '<td>' + escapeHtml(r.qtd || '-') + '</td>' +
+            '<td><span class="tag ' + tipoClass(r.tipoBase || r.tipo) + '">' + escapeHtml(r.tipo) + '</span></td>' +
+            '<td>' + escapeHtml(r.obs || '-') + '</td>' +
+            '<td><div class="actions-inline">' +
+              '<button type="button" class="btn btn-secondary btn-sm" data-edit="' + escapeHtml(r.id) + '">Editar</button>' +
+              '<button type="button" class="btn btn-danger" data-del="' + escapeHtml(r.id) + '">Excluir</button>' +
+            '</div></td>' +
+          '</tr>';
+        }).join('');
+      }
+
+      function getRecordsForReportWeek() {
+        var week = semanaRelatorio.value;
+        return records.filter(function (r) {
+          if (!week) return true;
+          return isoWeekFromDate(r.data) === week;
+        }).sort(function (a, b) {
+          if (a.data !== b.data) return a.data < b.data ? -1 : 1;
+          var sa = nameKey(a.separador), sb = nameKey(b.separador);
+          if (sa < sb) return -1; if (sa > sb) return 1;
+          if ((a.pedido||'') < (b.pedido||'')) return -1; if ((a.pedido||'') > (b.pedido||'')) return 1;
+          return 0;
+        });
+      }
+
+      function renderReport() {
+        var week = semanaRelatorio.value;
+        var items = getRecordsForReportWeek();
+        var tbodyRanking = document.getElementById('tbodyRanking');
+        var tbodyDetalhe = document.getElementById('tbodyDetalhe');
+
+        var total = items.length;
+        var separadoresSet = {};
+        items.forEach(function (r) { separadoresSet[nameKey(r.separador)] = true; });
+        var qtdSep = Object.keys(separadoresSet).length;
+        var periodo = week ? weekRangeLabel(week) : 'Todas as anotações';
+
+        document.getElementById('reportPeriodo').innerHTML = '<strong>Período:</strong> ' + escapeHtml(periodo);
+        document.getElementById('kpiTotal').textContent = String(total);
+        document.getElementById('kpiSeparadores').textContent = String(qtdSep);
+
+        var c = countByType(items);
+        document.getElementById('tipoFalta').textContent = String(c.Falta);
+        document.getElementById('tipoSobra').textContent = String(c.Sobra);
+        document.getElementById('tipoTrocada').textContent = String(c.Trocada);
+        document.getElementById('tipoOutroCount').textContent = String(c.Outro);
+
+        var tipoMais = '-';
+        if (total > 0) {
+          var pares = [{n:'Falta',v:c.Falta},{n:'Sobra',v:c.Sobra},{n:'Trocada',v:c.Trocada},{n:'Outros',v:c.Outro}];
+          pares.sort(function(a,b){ return b.v - a.v; });
+          tipoMais = pares[0].v > 0 ? (pares[0].n + ' (' + pares[0].v + ')') : '-';
+        }
+        document.getElementById('kpiTipo').textContent = tipoMais;
+
+        // Gráficos simples: por tipo e por dia da semana
+        function chartHtml(rows) {
+          var max = 0;
+          rows.forEach(function (r) { if (r.v > max) max = r.v; });
+          if (!rows.length || max === 0) return '<p class="small">Sem dados para a semana selecionada.</p>';
+          return rows.map(function (r) {
+            var pct = Math.round((r.v / max) * 100);
+            return '<div class="chart-row"><span class="chart-label">' + escapeHtml(r.n) + '</span><div class="chart-track"><div class="chart-fill ' + (r.cls || '') + '" style="width:' + pct + '%"></div></div><span class="chart-num">' + r.v + '</span></div>';
+          }).join('');
+        }
+        var elGrafTipo = document.getElementById('graficoTipo');
+        if (elGrafTipo) elGrafTipo.innerHTML = chartHtml([
+          { n: 'Falta', v: c.Falta, cls: 'falta' },
+          { n: 'Sobra', v: c.Sobra, cls: 'sobra' },
+          { n: 'Trocada', v: c.Trocada, cls: 'trocada' },
+          { n: 'Outros', v: c.Outro, cls: 'outro' }
+        ]);
+        var dias = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+        var porDia = [0, 0, 0, 0, 0, 0, 0];
+        items.forEach(function (r) {
+          var p = (r.data || '').split('-');
+          if (p.length === 3) { var d = new Date(+p[0], +p[1] - 1, +p[2]); if (!isNaN(d.getTime())) porDia[d.getDay()]++; }
+        });
+        var ordemDia = [1, 2, 3, 4, 5, 6, 0];
+        var elGrafDia = document.getElementById('graficoDia');
+        if (elGrafDia) elGrafDia.innerHTML = chartHtml(ordemDia.map(function (i) { return { n: dias[i], v: porDia[i] }; }));
+
+        var map = {};
+        items.forEach(function (r) {
+          var k = nameKey(r.separador);
+          if (!map[k]) map[k] = { nome: r.separador, total: 0 };
+          map[k].total += 1;
+        });
+        var ranking = Object.keys(map).map(function (k) { return map[k]; });
+        ranking.sort(function (a, b) {
+          if (b.total !== a.total) return b.total - a.total;
+          var na = nameKey(a.nome), nb = nameKey(b.nome);
+          if (na < nb) return -1; if (na > nb) return 1; return 0;
+        });
+
+        if (ranking.length === 0) {
+          tbodyRanking.innerHTML = '<tr><td colspan="3" class="empty">Nenhum erro registrado na semana selecionada.</td></tr>';
+        } else {
+          tbodyRanking.innerHTML = ranking.map(function (r, idx) {
+            var pos = idx + 1;
+            var posClass = pos === 1 ? 'pos-1' : pos === 2 ? 'pos-2' : pos === 3 ? 'pos-3' : '';
+            var rowClass = pos <= 3 ? ' class="top-row"' : '';
+            return '<tr' + rowClass + '>' +
+              '<td class="col-pos"><span class="pos-badge ' + posClass + '">' + pos + 'º</span></td>' +
+              '<td>' + escapeHtml(r.nome) + '</td>' +
+              '<td class="col-qtd">' + r.total + '</td>' +
+            '</tr>';
+          }).join('');
+        }
+
+        if (items.length === 0) {
+          tbodyDetalhe.innerHTML = '<tr><td colspan="9" class="empty">Nenhuma anotação na semana selecionada.</td></tr>';
+        } else {
+          tbodyDetalhe.innerHTML = items.map(function (r) {
+            return '<tr>' +
+              '<td>' + escapeHtml(formatDateBR(r.data)) + '</td>' +
+              '<td>' + escapeHtml(r.conferente || '-') + '</td>' +
+              '<td>' + escapeHtml(r.separador) + '</td>' +
+              '<td>' + escapeHtml(r.pedido) + '</td>' +
+              '<td>' + escapeHtml(r.os) + '</td>' +
+              '<td>' + escapeHtml(r.produto || '-') + '</td>' +
+              '<td>' + escapeHtml(r.qtd || '-') + '</td>' +
+              '<td><span class="tag ' + tipoClass(r.tipoBase || r.tipo) + '">' + escapeHtml(r.tipo) + '</span></td>' +
+              '<td>' + escapeHtml(r.obs || '-') + '</td>' +
+            '</tr>';
+          }).join('');
+        }
+      }
+
+      function buildReportHtml(mode) {
+        renderReport();
+        var week = semanaRelatorio.value;
+        var now = new Date();
+        var geradoEm = pad(now.getDate()) + '/' + pad(now.getMonth() + 1) + '/' + now.getFullYear() + ' às ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+        var periodo = week ? weekRangeLabel(week) : 'Todas as anotações';
+        var items = getRecordsForReportWeek();
+        var total = items.length;
+        var separadoresSet = {};
+        items.forEach(function (r) { separadoresSet[nameKey(r.separador)] = true; });
+        var qtdSep = Object.keys(separadoresSet).length;
+        var c = countByType(items);
+        var tipoMais = '-';
+        if (total > 0) {
+          var pares = [{n:'Falta',v:c.Falta},{n:'Sobra',v:c.Sobra},{n:'Trocada',v:c.Trocada},{n:'Outros',v:c.Outro}];
+          pares.sort(function(a,b){ return b.v - a.v; });
+          tipoMais = pares[0].v > 0 ? (pares[0].n + ' (' + pares[0].v + ')') : '-';
+        }
+
+        var rankingHtml = document.getElementById('tbodyRanking').innerHTML;
+        var detalheHtml = document.getElementById('tbodyDetalhe').innerHTML;
+        var isDetalhado = mode === 'detalhado';
+        var titulo = isDetalhado ? 'Relatório Detalhado de Erros na Conferência' : 'Relatório de Erros por Separador';
+        var subtitulo = isDetalhado ? 'Ranking + detalhamento das anotações da semana.' : 'Apenas o ranking com a quantidade de erros por separador.';
+
+        var body = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">' +
+          '<title>' + escapeHtml(titulo) + '</title>' +
+          '<style>' +
+          'body{font-family:Arial,Helvetica,sans-serif;color:#1a1a1a;margin:22px;line-height:1.4;}' +
+          '.topo{border-bottom:2px solid #1f6a5a;padding-bottom:10px;margin-bottom:14px;}' +
+          'h1{font-size:24px;margin:0 0 4px;color:#183f37;}' +
+          '.sub{color:#444;font-size:13px;margin:0 0 4px;}' +
+          '.sub2{color:#666;font-size:12px;margin:0;}' +
+          '.periodo{margin:14px 0;padding:10px 12px;background:#f7faf9;border:1px solid #dbe7e4;border-radius:6px;font-size:13px;}' +
+          '.kpis{display:table;width:100%;border-collapse:separate;border-spacing:10px 0;margin:0 -10px 14px;}' +
+          '.kpi{display:table-cell;width:33.33%;border:1px solid #dbe7e4;border-radius:8px;padding:12px;background:#fbfefd;vertical-align:top;}' +
+          '.kpi-label{font-size:11px;font-weight:700;text-transform:uppercase;color:#5b6f6a;margin-bottom:6px;letter-spacing:.03em;}' +
+          '.kpi-value{font-size:28px;font-weight:800;color:#1f5f52;line-height:1.1;}' +
+          '.kpi-value.sm{font-size:18px;}' +
+          'h2{font-size:15px;margin:18px 0 8px;color:#1f3f39;}' +
+          '.hint{font-size:12px;color:#666;margin:-2px 0 8px;}' +
+          'table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:8px;}' +
+          'th,td{border:1px solid #cfd8d6;padding:8px 9px;text-align:left;vertical-align:top;}' +
+          'th{background:#eef5f3;color:#24423c;font-size:11px;text-transform:uppercase;letter-spacing:.02em;}' +
+          '.col-pos{width:80px;text-align:center;} .col-qtd{width:160px;text-align:center;font-weight:800;font-size:14px;color:#1f3f39;}' +
+          '.pos-badge{display:inline-block;min-width:30px;padding:3px 8px;border-radius:999px;font-weight:800;font-size:12px;background:#edf2f1;color:#4b5f5b;text-align:center;}' +
+          '.pos-1{background:#f9ecd2;color:#8a5a00;} .pos-2{background:#eceff3;color:#55606d;} .pos-3{background:#f3e6dc;color:#7a4b2f;}' +
+          '.top-row td{background:#fbfefd;}' +
+          '.tipos{display:table;width:100%;border-collapse:separate;border-spacing:8px 0;margin:0 -8px 6px;}' +
+          '.tipo{display:table-cell;width:25%;border:1px solid #dbe6e3;border-radius:8px;padding:10px 12px;background:#fff;}' +
+          '.tipo .label{font-size:12px;color:#5a6a67;margin-bottom:4px;font-weight:600;}' +
+          '.tipo .num{font-size:22px;font-weight:800;color:#243b37;}' +
+          '.tipo.falta{background:#fffafa;border-color:#f2d6d6;} .tipo.sobra{background:#fffdf5;border-color:#f3e3b2;} .tipo.trocada{background:#f9fbff;border-color:#d7e2fb;} .tipo.outro{background:#fcfcfc;border-color:#e2e2e2;}' +
+          '.tag{display:inline-block;padding:2px 6px;border-radius:10px;font-size:11px;font-weight:700;}' +
+          '.tag-falta{background:#fde8e8;color:#9b2c2c;} .tag-sobra{background:#fff4d6;color:#8a5a00;}' +
+          '.tag-trocada{background:#e8efff;color:#2f5597;} .tag-outro{background:#f0f0f0;color:#555;}' +
+          '.empty{text-align:center;color:#666;padding:18px;}' +
+          '.foot{margin-top:18px;font-size:11px;color:#666;border-top:1px solid #d9e3e1;padding-top:8px;}' +
+          '@page{margin:14mm;}' +
+          '</style></head><body>' +
+          '<div class="topo">' +
+            '<h1>' + escapeHtml(titulo) + '</h1>' +
+            '<p class="sub">Período: ' + escapeHtml(periodo) + '</p>' +
+            '<p class="sub2">Gerado em: ' + escapeHtml(geradoEm) + ' · ' + escapeHtml(subtitulo) + '</p>' +
+          '</div>' +
+          '<div class="kpis">' +
+            '<div class="kpi"><div class="kpi-label">Total de erros</div><div class="kpi-value">' + total + '</div></div>' +
+            '<div class="kpi"><div class="kpi-label">Separadores com erro</div><div class="kpi-value">' + qtdSep + '</div></div>' +
+            '<div class="kpi"><div class="kpi-label">Tipo mais comum</div><div class="kpi-value sm">' + escapeHtml(tipoMais) + '</div></div>' +
+          '</div>' +
+          '<h2>Ranking de separadores</h2>' +
+          '<p class="hint">Ordenado por quem teve mais erros na semana.</p>' +
+          '<table><thead><tr><th class="col-pos">Posição</th><th>Separador</th><th class="col-qtd">Quantidade de erros</th></tr></thead>' +
+          '<tbody>' + rankingHtml + '</tbody></table>' +
+          '<h2>Erros por tipo</h2>' +
+          '<div class="tipos">' +
+            '<div class="tipo falta"><div class="label">Falta</div><div class="num">' + c.Falta + '</div></div>' +
+            '<div class="tipo sobra"><div class="label">Sobra</div><div class="num">' + c.Sobra + '</div></div>' +
+            '<div class="tipo trocada"><div class="label">Trocada</div><div class="num">' + c.Trocada + '</div></div>' +
+            '<div class="tipo outro"><div class="label">Outros</div><div class="num">' + c.Outro + '</div></div>' +
+          '</div>';
+
+        if (isDetalhado) {
+          body += '<h2>Detalhamento das anotações</h2>' +
+            '<p class="hint">Lista completa dos erros registrados no período.</p>' +
+            '<table><thead><tr><th>Data</th><th>Conferente</th><th>Separador</th><th>Pedido</th><th>OS</th><th>Produto</th><th>Qtd.</th><th>Tipo de erro</th><th>Observação</th></tr></thead>' +
+            '<tbody>' + detalheHtml + '</tbody></table>';
+        }
+
+        body += '<div class="foot">Documento gerado pelo Controle de Erros na Conferência.</div>' +
+          '<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script>' +
+          '<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
+</body></html>';
+        return body;
+      }
+
+      function openReport(mode) {
+        var html = buildReportHtml(mode);
+        var w = window.open('', '_blank');
+        if (w) {
+          w.document.open();
+          w.document.write(html);
+          w.document.close();
+          w.focus();
+          return;
+        }
+        var frame = document.getElementById('printFrame');
+        if (!frame) {
+          frame = document.createElement('iframe');
+          frame.id = 'printFrame';
+          frame.style.position = 'fixed'; frame.style.right = '0'; frame.style.bottom = '0';
+          frame.style.width = '0'; frame.style.height = '0'; frame.style.border = '0';
+          document.body.appendChild(frame);
+        }
+        var doc = frame.contentWindow.document;
+        doc.open(); doc.write(html); doc.close();
+        setTimeout(function () { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (e) { alert('Não foi possível abrir a impressão. Permita pop-ups e tente novamente.'); } }, 350);
+      }
+
+      document.getElementById('btnPdfRanking').addEventListener('click', function () { openReport('ranking'); });
+      document.getElementById('btnPdfDetalhado').addEventListener('click', function () { openReport('detalhado'); });
+
+      // Compartilhar o relatório em PDF no WhatsApp.
+      // Gera um PDF de verdade (jsPDF, precisa de internet) e tenta o
+      // compartilhamento direto do arquivo pelo celular (navigator.share).
+      // Se o aparelho/navegador não aceitar compartilhar arquivo, baixa o PDF
+      // e abre o WhatsApp com o resumo em texto — aí é só anexar o PDF baixado.
+      function resumoWhatsApp(mode) {
+        renderReport();
+        var week = semanaRelatorio.value;
+        var periodo = week ? weekRangeLabel(week) : 'Todas as anotações';
+        var items = getRecordsForReportWeek();
+        var titulo = mode === 'detalhado' ? 'Relatório Detalhado de Erros na Conferência' : 'Relatório de Erros por Separador';
+        var sepSet = {};
+        items.forEach(function (r) { sepSet[nameKey(r.separador)] = true; });
+        var c = countByType(items);
+        var tipoMais = '-';
+        if (items.length > 0) {
+          var pares = [{n:'Falta',v:c.Falta},{n:'Sobra',v:c.Sobra},{n:'Trocada',v:c.Trocada},{n:'Outros',v:c.Outro}];
+          pares.sort(function(a,b){ return b.v - a.v; });
+          tipoMais = pares[0].v > 0 ? (pares[0].n + ' (' + pares[0].v + ')') : '-';
+        }
+        var map = {};
+        items.forEach(function (r) {
+          var k = nameKey(r.separador);
+          if (!map[k]) map[k] = { nome: r.separador, total: 0 };
+          map[k].total += 1;
+        });
+        var ranking = Object.keys(map).map(function (k) { return map[k]; });
+        ranking.sort(function (a, b) {
+          if (b.total !== a.total) return b.total - a.total;
+          var na = nameKey(a.nome), nb = nameKey(b.nome);
+          if (na < nb) return -1; if (na > nb) return 1; return 0;
+        });
+        var linhas = [titulo, 'Período: ' + periodo, 'Total de erros: ' + items.length,
+          'Separadores com erro: ' + Object.keys(sepSet).length, 'Tipo mais comum: ' + tipoMais, ''];
+        linhas.push('Ranking:');
+        ranking.slice(0, 5).forEach(function (r, idx) { linhas.push((idx + 1) + 'º ' + r.nome + ' — ' + r.total + ' erro(s)'); });
+        return linhas.join('\n');
+      }
+
+      function baixarBlob(blob, filename) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      }
+
+      // Compartilhar o relatório em PDF no WhatsApp.
+      // O PDF é desenhado direto com jsPDF (texto, tabelas e títulos), sem
+      // fotografar a tela: o conversor de HTML para imagem não entendia os
+      // estilos do app (variáveis CSS / modo escuro) e gerava páginas em branco.
+      function compartilharWhatsApp(mode) {
+        renderReport();
+        var items = getRecordsForReportWeek();
+        if (!items.length) { alert('Sem erros registrados na semana selecionada. Não há relatório para compartilhar.'); return; }
+        var week = semanaRelatorio.value || 'todas';
+        var filename = 'relatorio-erros-' + week + (mode === 'detalhado' ? '-detalhado' : '-ranking') + '.pdf';
+        var texto = resumoWhatsApp(mode);
+        var titulo = mode === 'detalhado' ? 'Relatório Detalhado de Erros na Conferência' : 'Relatório de Erros por Separador';
+
+        var JSPDF = window.jspdf && window.jspdf.jsPDF;
+        if (!JSPDF) {
+          alert('Não foi possível gerar o PDF agora (precisa de internet para carregar o gerador). Vou abrir o WhatsApp com o resumo em texto.');
+          window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank');
+          return;
+        }
+
+        var periodo = week !== 'todas' ? weekRangeLabel(week) : 'Todas as anotações';
+        var now = new Date();
+        var geradoEm = pad(now.getDate()) + '/' + pad(now.getMonth() + 1) + '/' + now.getFullYear() + ' às ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+        var c = countByType(items);
+        var sepSet = {};
+        items.forEach(function (r) { sepSet[nameKey(r.separador)] = true; });
+        var tipoMais = '-';
+        if (items.length > 0) {
+          var pares = [{n:'Falta',v:c.Falta},{n:'Sobra',v:c.Sobra},{n:'Trocada',v:c.Trocada},{n:'Outros',v:c.Outro}];
+          pares.sort(function(a,b){ return b.v - a.v; });
+          tipoMais = pares[0].v > 0 ? (pares[0].n + ' (' + pares[0].v + ')') : '-';
+        }
+        var map = {};
+        items.forEach(function (r) {
+          var k = nameKey(r.separador);
+          if (!map[k]) map[k] = { nome: r.separador, total: 0 };
+          map[k].total += 1;
+        });
+        var ranking = Object.keys(map).map(function (k) { return map[k]; });
+        ranking.sort(function (a, b) {
+          if (b.total !== a.total) return b.total - a.total;
+          var na = nameKey(a.nome), nb = nameKey(b.nome);
+          if (na < nb) return -1; if (na > nb) return 1; return 0;
+        });
+
+        var doc = new JSPDF({ unit: 'mm', format: 'a4' });
+        var M = 14, W = 210 - 2 * M, y = 16;
+        function novaPaginaSePrecisar(espaco) { if (y + espaco > 282) { doc.addPage(); y = 16; } }
+        function linha(txt, tamanho, negrito, cor) {
+          doc.setFont('helvetica', negrito ? 'bold' : 'normal');
+          doc.setFontSize(tamanho || 11);
+          doc.setTextColor(cor || '#1a1a1a');
+          var partes = doc.splitTextToSize(String(txt == null ? '' : txt), W);
+          partes.forEach(function (l) { novaPaginaSePrecisar(6); doc.text(l, M, y); y += 6; });
+        }
+        doc.setFillColor(31, 106, 90); doc.rect(0, 0, 210, 22, 'F');
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor('#ffffff');
+        doc.text(titulo, M, 10);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+        doc.text('Período: ' + periodo + '  ·  Gerado em: ' + geradoEm, M, 17);
+        y = 30;
+        linha('Total de erros: ' + items.length + '    Separadores com erro: ' + Object.keys(sepSet).length + '    Tipo mais comum: ' + tipoMais, 11, true);
+        y += 2;
+        linha('Ranking de separadores', 13, true, '#1f3f39'); y += 1;
+        doc.setFillColor(238, 245, 243); doc.rect(M, y - 4, W, 7, 'F');
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor('#24423c');
+        doc.text('Posição', M + 2, y + 1); doc.text('Separador', M + 24, y + 1); doc.text('Erros', M + W - 14, y + 1);
+        y += 7;
+        ranking.forEach(function (r, idx) {
+          novaPaginaSePrecisar(7);
+          if (idx % 2 === 1) { doc.setFillColor(251, 253, 252); doc.rect(M, y - 4, W, 7, 'F'); }
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.setTextColor('#1a1a1a');
+          doc.text((idx + 1) + 'º', M + 2, y + 1);
+          doc.text(String(r.nome).slice(0, 60), M + 24, y + 1);
+          doc.setFont('helvetica', 'bold'); doc.text(String(r.total), M + W - 14, y + 1);
+          y += 7;
+        });
+        y += 3;
+        linha('Erros por tipo:  Falta ' + c.Falta + '   ·   Sobra ' + c.Sobra + '   ·   Trocada ' + c.Trocada + '   ·   Outros ' + c.Outro, 11, false);
+        if (mode === 'detalhado') {
+          y += 4;
+          linha('Detalhamento das anotações', 13, true, '#1f3f39'); y += 1;
+          items.forEach(function (r) {
+            var l1 = formatDateBR(r.data) + ' · ' + (r.separador || '-') + ' · Pedido ' + (r.pedido || '-') + ' / OS ' + (r.os || '-') + ' · ' + (r.tipo || '-') + ' · Qtd. ' + (r.qtd || '-');
+            var l2 = [];
+            if (r.produto) l2.push('Produto: ' + r.produto);
+            if (r.conferente) l2.push('Conferente: ' + r.conferente);
+            if (r.obs) l2.push('Obs.: ' + r.obs);
+            linha(l1, 10, true);
+            if (l2.length) linha(l2.join('  ·  '), 10, false, '#444444');
+            y += 1;
+            doc.setDrawColor(220, 220, 220); doc.line(M, y, M + W, y); y += 3;
+          });
+        }
+        var totalPaginas = doc.internal.getNumberOfPages();
+        for (var pg = 1; pg <= totalPaginas; pg++) {
+          doc.setPage(pg);
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor('#666666');
+          doc.text('Documento gerado pelo Controle de Erros na Conferência.', M, 290);
+          doc.text('Página ' + pg + ' de ' + totalPaginas, 210 - M - 20, 290);
+        }
+        var blob = doc.output('blob');
+        var file = null;
+        try { file = new File([blob], filename, { type: 'application/pdf' }); } catch (e) { file = null; }
+        if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: titulo, text: texto }).catch(function (err) {
+            if (err && err.name !== 'AbortError') {
+              baixarBlob(blob, filename);
+              window.open('https://wa.me/?text=' + encodeURIComponent(texto + '\n\nO PDF foi baixado — anexe o arquivo na conversa do WhatsApp.'), '_blank');
+            }
+          });
+        } else {
+          baixarBlob(blob, filename);
+          window.open('https://wa.me/?text=' + encodeURIComponent(texto + '\n\nO PDF foi baixado — anexe o arquivo na conversa do WhatsApp.'), '_blank');
+        }
+      }
+      document.getElementById('btnWhatsRanking').addEventListener('click', function () { compartilharWhatsApp('ranking'); });
+      document.getElementById('btnWhatsDetalhado').addEventListener('click', function () { compartilharWhatsApp('detalhado'); });
+
+      function downloadBlob(content, filename, type) {
+        var blob = new Blob([content], { type: type });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 500);
+      }
+
+      document.getElementById('btnCsv').addEventListener('click', function () {
+        var items = getRecordsForReportWeek();
+        var week = semanaRelatorio.value || 'todas';
+        var sep = ';';
+        var header = ['Data','Conferente','Separador','Pedido','OS','Produto','Quantidade','Tipo de erro','Observação'];
+        function esc(v) {
+          var s = String(v == null ? '' : v).replace(/"/g, '""');
+          return '"' + s + '"';
+        }
+        var lines = [header.map(esc).join(sep)];
+        items.forEach(function (r) {
+          lines.push([formatDateBR(r.data), r.conferente||'', r.separador, r.pedido, r.os, r.produto||'', r.qtd||'', r.tipo, r.obs||''].map(esc).join(sep));
+        });
+        var csv = '\uFEFF' + lines.join('\r\n');
+        downloadBlob(csv, 'relatorio-conferencia-' + week + '.csv', 'text/csv;charset=utf-8;');
+      });
+
+      document.getElementById('btnBackup').addEventListener('click', function () {
+        var payload = { versao: 2, exportadoEm: new Date().toISOString(), registros: records, cadastros: cadastros };
+        downloadBlob(JSON.stringify(payload, null, 2), 'backup-conferencia-' + todayISO() + '.json', 'application/json');
+        showMsg('msgBackup', 'Backup baixado (anotações e cadastros).', 'ok');
+      });
+
+      document.getElementById('btnRestaurar').addEventListener('click', function () {
+        document.getElementById('inputBackup').click();
+      });
+      document.getElementById('inputBackup').addEventListener('change', function (e) {
+        var file = e.target.files && e.target.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          try {
+            var parsed = JSON.parse(String(reader.result || ''));
+            var incoming = Array.isArray(parsed) ? parsed : parsed.registros;
+            var incomingCad = (!Array.isArray(parsed) && parsed && parsed.cadastros) ? parsed.cadastros : null;
+            if (!Array.isArray(incoming)) { showMsg('msgBackup', 'Arquivo de backup inválido.', 'err'); return; }
+            var ok = window.confirm('Restaurar backup? Isso vai juntar as anotações e cadastros do backup com os que já existem (sem duplicar).');
+            if (!ok) return;
+            var existingIds = {};
+            records.forEach(function (r) { existingIds[r.id] = true; });
+            var added = 0;
+            incoming.forEach(function (r) {
+              if (!r || typeof r !== 'object') return;
+              var id = r.id || uid();
+              if (existingIds[id]) return;
+              existingIds[id] = true;
+              records.push({
+                id: id,
+                data: r.data || '',
+                conferente: normalizeName(r.conferente || ''),
+                separador: normalizeName(r.separador || ''),
+                pedido: String(r.pedido || '').trim(),
+                os: String(r.os || '').trim(),
+                qtd: String(r.qtd || '').trim(),
+                produto: String(r.produto || '').trim(),
+                tipo: r.tipo || 'Outro',
+                tipoBase: r.tipoBase || (r.tipo === 'Falta' || r.tipo === 'Sobra' || r.tipo === 'Trocada' ? r.tipo : 'Outro'),
+                obs: String(r.obs || '').trim(),
+                criadoEm: r.criadoEm || new Date().toISOString()
+              });
+              added++;
+            });
+            if (incomingCad && typeof incomingCad === 'object') {
+              (Array.isArray(incomingCad.separadores) ? incomingCad.separadores : []).forEach(function(n){ var rs=addNomeUnico(cadastros.separadores,n); cadastros.separadores=rs.arr; });
+              (Array.isArray(incomingCad.conferentes) ? incomingCad.conferentes : []).forEach(function(n){ var rc=addNomeUnico(cadastros.conferentes,n); cadastros.conferentes=rc.arr; });
+            }
+            // também garante cadastros a partir dos registros
+            records.forEach(function(r){ if(r.separador){ var rs=addNomeUnico(cadastros.separadores,r.separador); cadastros.separadores=rs.arr; } if(r.conferente){ var rc=addNomeUnico(cadastros.conferentes,r.conferente); cadastros.conferentes=rc.arr; } });
+            save(records);
+            saveCadastros();
+            renderAll();
+            showMsg('msgBackup', 'Backup restaurado. ' + added + ' anotação(ões) adicionada(s).', 'ok');
+          } catch (err) {
+            showMsg('msgBackup', 'Não consegui ler esse arquivo de backup.', 'err');
+          }
+          e.target.value = '';
+        };
+        reader.readAsText(file, 'UTF-8');
+      });
+
+      // Leitura da etiqueta (pedido/OS)
+      var scanStream = null;
+      var scanTimer = null;
+      var scanDetector = null;
+
+      function setScanStatus(msg, ok) {
+        var el = document.getElementById('scanStatus');
+        el.textContent = msg;
+        el.className = 'scan-status' + (ok ? ' scan-ok' : '');
+      }
+
+      function parseEtiqueta(text) {
+        var raw = String(text || '').trim();
+        if (!raw) return null;
+        var pedido = '';
+        var os = '';
+
+        // Só vale número com rótulo: "N.Ped / Pedido" e "O.S. / OS".
+        // Pedido tem 6 dígitos ou mais, O.S. tem 5 ou mais — nunca pegar
+        // número solto da etiqueta (ano, quantidade, volume etc.).
+        var mPed = raw.match(/(?:n\.?\s*ped\.?|pedido|ped\.?)\s*[:#\-]?\s*(\d{6,})/i);
+        var mOs = raw.match(/(?:\bO\.?\s*S\.?\b|\bOS\b|ordem(?:\s+de)?\s+servi[c?]o)\s*[:#\-]?\s*(\d{5,})/i);
+        if (mPed) pedido = mPed[1];
+        if (mOs) os = mOs[1];
+        // OCR às vezes lê "O.S:" como "0.S:" — tenta de novo limpando isso,
+        // sem aceitar número sem rótulo.
+        if (!pedido || !os) {
+          var limpo = raw.replace(/0\.\s*S\b/g, 'O.S').replace(/\b0S\b/g, 'OS');
+          if (!mPed) { var mp2 = limpo.match(/(?:n\.?\s*ped\.?|pedido)\s*[:#\-]?\s*(\d{6,})/i); if (mp2) pedido = mp2[1]; }
+          if (!mOs) { var mo2 = limpo.match(/(?:\bO\.?\s*S\.?\b|\bOS\b)\s*[:#\-]?\s*(\d{5,})/i); if (mo2) os = mo2[1]; }
+        }
+
+        if (!pedido && !os) return null;
+        return { pedido: pedido, os: os, raw: raw };
+      }
+
+      function preencherPedidoOs(text, origem) {
+        var dados = parseEtiqueta(text);
+        if (!dados) {
+          setScanStatus('Não consegui encontrar número de pedido/OS nesse texto. Cole algo como: Pedido 12345 OS 9876.', false);
+          return false;
+        }
+        if (dados.pedido) document.getElementById('pedido').value = dados.pedido;
+        if (dados.os) document.getElementById('os').value = dados.os;
+        var msg = 'Preenchido pela ' + (origem || 'etiqueta') + ': Pedido ' + (dados.pedido || '-') + ' / OS ' + (dados.os || '-') + '. Confira os números.';
+        setScanStatus(msg, true);
+        showMsg('msgForm', msg, 'ok');
+        return true;
+      }
+
+      function pararScanner() {
+        if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
+        if (scanStream) {
+          scanStream.getTracks().forEach(function (t) { t.stop(); });
+          scanStream = null;
+        }
+        var video = document.getElementById('scanVideo');
+        video.srcObject = null;
+        document.getElementById('scanArea').classList.add('hidden');
+        document.getElementById('btnScanParar').style.display = 'none';
+        return Promise.resolve();
+      }
+
+      function obterDetector() {
+        if (scanDetector) return scanDetector;
+        if (!('BarcodeDetector' in window)) return null;
+        try {
+          scanDetector = new BarcodeDetector({ formats: ['qr_code', 'code_128', 'code_39', 'ean_13', 'ean_8', 'itf', 'codabar', 'upc_a', 'upc_e', 'data_matrix'] });
+        } catch (e) {
+          try { scanDetector = new BarcodeDetector(); } catch (e2) { scanDetector = null; }
+        }
+        return scanDetector;
+      }
+
+      function iniciarScanner() {
+        var seguro = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+        if (!seguro) {
+          setScanStatus('A câmera ao vivo só abre em endereço seguro (HTTPS). Abra o arquivo por um link HTTPS ou use "Tirar foto da etiqueta" / "Colar texto".', false);
+          document.getElementById('pasteArea').classList.remove('hidden');
+          return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          setScanStatus('Este navegador não permite usar a câmera aqui. Use "Tirar foto da etiqueta" ou "Colar texto".', false);
+          document.getElementById('pasteArea').classList.remove('hidden');
+          return;
+        }
+        var detector = obterDetector();
+        if (!detector) {
+          setScanStatus('A leitura por câmera ao vivo não está disponível neste navegador. Use "Tirar foto da etiqueta" ou "Colar texto".', false);
+          document.getElementById('pasteArea').classList.remove('hidden');
+          return;
+        }
+
+        pararScanner().then(function () {
+          return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        }).then(function (stream) {
+          scanStream = stream;
+          var video = document.getElementById('scanVideo');
+          video.srcObject = scanStream;
+          var p = video.play();
+          return p && p.then ? p : Promise.resolve();
+        }).then(function () {
+          document.getElementById('scanArea').classList.remove('hidden');
+          document.getElementById('btnScanParar').style.display = 'inline-flex';
+          setScanStatus('Aponte a câmera para o código da etiqueta...', false);
+          var video = document.getElementById('scanVideo');
+          scanTimer = setInterval(function () {
+            if (!scanStream || video.readyState < 2) return;
+            detector.detect(video).then(function (barcodes) {
+              if (barcodes && barcodes.length) {
+                var value = barcodes[0].rawValue || '';
+                if (value) {
+                  var ok = preencherPedidoOs(value, 'câmera');
+                  if (ok) pararScanner();
+                }
+              }
+            }, function () { /* ignora falhas pontuais */ });
+          }, 500);
+        }, function (err) {
+          var nome = err && err.name ? err.name : '';
+          if (nome === 'NotAllowedError' || nome === 'PermissionDeniedError') {
+            setScanStatus('Permissão da câmera negada. Permita a câmera no navegador e tente de novo.', false);
+          } else if (nome === 'NotFoundError') {
+            setScanStatus('Nenhuma câmera foi encontrada neste aparelho.', false);
+          } else {
+            setScanStatus('Não consegui abrir a câmera. Use "Tirar foto da etiqueta" ou "Colar texto".', false);
+          }
+          document.getElementById('pasteArea').classList.remove('hidden');
+        });
+      }
+
+      function lerTextoFotoOCR(file) {
+        if (typeof Tesseract === 'undefined') {
+          setScanStatus('Não consegui ler o código nem o texto nessa foto. Precisa de internet para a leitura de texto. Tente outra foto mais nítida ou use "Colar texto".', false);
+          document.getElementById('pasteArea').classList.remove('hidden');
+          return;
+        }
+        setScanStatus('Código não lido. Tentando ler o texto da etiqueta...', false);
+        Tesseract.recognize(file, 'por', { logger: function () {} }).then(function (res) {
+          var texto = res && res.data && res.data.text ? res.data.text : '';
+          if (texto && preencherPedidoOs(texto, 'leitura de texto da foto')) return;
+          setScanStatus('Não consegui ler o código nem o texto nessa foto. Tente outra foto mais nítida ou use "Colar texto".', false);
+          document.getElementById('pasteArea').classList.remove('hidden');
+        }).catch(function () {
+          setScanStatus('Não consegui ler o texto dessa foto. Tente outra foto ou use "Colar texto".', false);
+          document.getElementById('pasteArea').classList.remove('hidden');
+        });
+      }
+
+      function lerRapidoEtiqueta(file) {
+        if (!file) return;
+        // Rápido primeiro: código de barras é instantâneo. O texto impresso
+        // (OCR) só entra se o código não trouxer pedido e O.S. juntos.
+        setScanStatus('Leitura rápida: tentando o código de barras...', false);
+        var detector = obterDetector();
+        if (!detector) { lerRapidoTexto(file); return; }
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+          detector.detect(img).then(function (barcodes) {
+            URL.revokeObjectURL(url);
+            if (barcodes && barcodes.length) {
+              var value = barcodes[0].rawValue || '';
+              var dados = parseEtiqueta(value);
+              // Código da etiqueta traz a O.S. embutida: 000 + O.S. de 7 dígitos + resto.
+              if (!dados || !dados.os) {
+                var soDig = value.replace(/\D/g, '');
+                var mCod = soDig.match(/^0{3}(\d{7})\d+$/);
+                if (mCod) dados = { pedido: dados ? dados.pedido : '', os: mCod[1], raw: value };
+              }
+              if (dados && dados.pedido && dados.os) {
+                document.getElementById('pedido').value = dados.pedido;
+                document.getElementById('os').value = dados.os;
+                var msg = 'Leitura rápida: Pedido ' + dados.pedido + ' / OS ' + dados.os + '. Só esses dois campos foram preenchidos, complete o resto se precisar.';
+                setScanStatus(msg, true);
+                showMsg('msgForm', msg, 'ok');
+                return;
+              }
+              if (dados && dados.os) {
+                document.getElementById('os').value = dados.os;
+                setScanStatus('Código lido: OS ' + dados.os + '. Lendo o texto para o pedido...', false);
+                lerRapidoTexto(file, dados.os);
+                return;
+              }
+            }
+            lerRapidoTexto(file);
+          }, function () { URL.revokeObjectURL(url); lerRapidoTexto(file); });
+        };
+        img.onerror = function () { URL.revokeObjectURL(url); lerRapidoTexto(file); };
+        img.src = url;
+      }
+
+      function lerRapidoTexto(file, osJaLida) {
+        if (typeof Tesseract === 'undefined') {
+          setScanStatus('Não consegui ler pedido e O.S. nessa foto. Digite os dois números, por favor.', false);
+          document.getElementById('pasteArea').classList.remove('hidden');
+          return;
+        }
+        setScanStatus('Lendo só pedido e O.S. do texto impresso...', false);
+        function tentarOCR(imagem, segundaTentativa) {
+          return Tesseract.recognize(imagem, 'por', { logger: function () {}, tessedit_pageseg_mode: '6' }).then(function (res) {
+            var texto = res && res.data && res.data.text ? res.data.text : '';
+            var dados = parseEtiqueta(texto);
+            if (dados && dados.pedido && (dados.os || osJaLida)) {
+              document.getElementById('pedido').value = dados.pedido;
+              document.getElementById('os').value = dados.os || osJaLida;
+              var msg = 'Leitura rápida: Pedido ' + dados.pedido + ' / OS ' + (dados.os || osJaLida) + '. Só esses dois campos foram preenchidos, complete o resto se precisar.';
+              setScanStatus(msg, true);
+              showMsg('msgForm', msg, 'ok');
+              return true;
+            }
+            if (!segundaTentativa) {
+              // O número do pedido está em branco sobre fundo preto na etiqueta,
+              // então tenta de novo com a imagem invertida.
+              setScanStatus('Pedido não encontrado. Tentando ler com a imagem invertida...', false);
+              return inverterImagem(file).then(function (blobInv) {
+                if (!blobInv) return false;
+                return tentarOCR(blobInv, true);
+              });
+            }
+            return false;
+          });
+        }
+        function inverterImagem(arquivo) {
+          return new Promise(function (resolve) {
+            var url = URL.createObjectURL(arquivo);
+            var img = new Image();
+            img.onload = function () {
+              try {
+                var cv = document.createElement('canvas');
+                cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+                var ctx = cv.getContext('2d');
+                ctx.drawImage(img, 0, 0);
+                var dadosImg = ctx.getImageData(0, 0, cv.width, cv.height);
+                var px = dadosImg.data;
+                for (var i = 0; i < px.length; i += 4) { px[i] = 255 - px[i]; px[i + 1] = 255 - px[i + 1]; px[i + 2] = 255 - px[i + 2]; }
+                ctx.putImageData(dadosImg, 0, 0);
+                URL.revokeObjectURL(url);
+                cv.toBlob(function (b) { resolve(b); }, 'image/jpeg', 0.9);
+              } catch (e) { URL.revokeObjectURL(url); resolve(null); }
+            };
+            img.onerror = function () { URL.revokeObjectURL(url); resolve(null); };
+            img.src = url;
+          });
+        }
+        tentarOCR(file, false).then(function (ok) {
+          if (ok) return;
+          // Não preenche número errado: se não achou os dois com rótulo, não inventa.
+          setScanStatus('Não consegui ler pedido e O.S. com segurança nessa foto. Digite os dois números, por favor.', false);
+          document.getElementById('pasteArea').classList.remove('hidden');
+        }).catch(function () {
+          setScanStatus('Não consegui ler o texto dessa foto. Digite pedido e O.S., por favor.', false);
+          document.getElementById('pasteArea').classList.remove('hidden');
+        });
+      }
+
+      function lerFotoEtiqueta(file) {
+        if (!file) return;
+        var detector = obterDetector();
+        if (!detector) { lerTextoFotoOCR(file); return; }
+        setScanStatus('Lendo a foto da etiqueta...', false);
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+          detector.detect(img).then(function (barcodes) {
+            URL.revokeObjectURL(url);
+            if (barcodes && barcodes.length) {
+              var value = barcodes[0].rawValue || '';
+              if (value && preencherPedidoOs(value, 'foto')) return;
+            }
+            lerTextoFotoOCR(file);
+          }, function () {
+            URL.revokeObjectURL(url);
+            lerTextoFotoOCR(file);
+          });
+        };
+        img.onerror = function () {
+          URL.revokeObjectURL(url);
+          setScanStatus('Não consegui abrir essa foto.', false);
+        };
+        img.src = url;
+      }
+
+      var modoRapido = false;
+      document.getElementById('btnScanRapido').addEventListener('click', function () { modoRapido = true; document.getElementById('scanFotoInput').click(); });
+      document.getElementById('btnScanCamera').addEventListener('click', iniciarScanner);
+      document.getElementById('btnScanFoto').addEventListener('click', function () { modoRapido = false; document.getElementById('scanFotoInput').click(); });
+      document.getElementById('scanFotoInput').addEventListener('change', function (e) {
+        var file = e.target.files && e.target.files[0];
+        if (modoRapido) lerRapidoEtiqueta(file); else lerFotoEtiqueta(file);
+        modoRapido = false;
+        e.target.value = '';
+      });
+      document.getElementById('btnScanParar').addEventListener('click', function () { pararScanner().then(function(){ setScanStatus('Câmera parada.', false); }); });
+      document.getElementById('btnScanColar').addEventListener('click', function () {
+        var area = document.getElementById('pasteArea');
+        area.classList.toggle('hidden');
+        if (!area.classList.contains('hidden')) document.getElementById('scanTexto').focus();
+      });
+      document.getElementById('btnLerTexto').addEventListener('click', function () {
+        preencherPedidoOs(document.getElementById('scanTexto').value, 'colagem');
+      });
+      document.getElementById('scanTexto').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); preencherPedidoOs(document.getElementById('scanTexto').value, 'colagem'); }
+      });
+
+      function renderAll() {
+        updateSeparadorDatalist();
+        updateConferenteDatalist();
+        renderCadastros();
+        renderList();
+        renderReport();
+      }
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
+
