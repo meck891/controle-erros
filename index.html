@@ -1474,12 +1474,7 @@
 
         body += '<div class="foot">Documento gerado pelo Controle de Erros na Conferência.</div>' +
           '<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script>' +
-          '<script>
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-}
-</script>
-</body></html>';
+          '</body></html>';
         return body;
       }
 
@@ -2081,6 +2076,11 @@ if ('serviceWorker' in navigator) {
       renderAll();
     })();
   </script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
 </body>
 </html>
 
