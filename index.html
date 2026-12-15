@@ -280,7 +280,7 @@
     .scan-box { padding: 16px; background: #f8faf9; border: 1px solid #dbe7e4; border-radius: 8px; }
     .scan-row { display:flex; gap:8px; flex-wrap:wrap; align-items: center; }
     .scan-area { margin-top: 12px; position: relative; border-radius: 8px; overflow: hidden; background: #1a1a1a; }
-    .scan-area video { width: 100%; max-height: 340px; background: #1a1a1a; object-fit: cover; display: block; }
+    .scan-area video { width: 100%; height: auto; background: #1a1a1a; object-fit: contain; display: block; }
     .scan-guide { position: absolute; left: 4%; right: 4%; top: 14%; bottom: 14%; border: 3px solid #f5b301; border-radius: 12px; box-shadow: 0 0 0 999px rgba(10,12,16,.45); pointer-events: none; transition: border-color .15s ease; }
     .scan-guide.ok { border-color: #2fbf71; }
     .scan-guide span { position: absolute; left: 50%; transform: translateX(-50%); bottom: 6px; background: rgba(10,12,16,.72); color: #fff; font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
@@ -1766,7 +1766,7 @@
         reader.readAsText(file, 'UTF-8');
       });
 
-      // Leitura da etiqueta (pedido/OS) — SCAN_PRECISO_V2
+      // Leitura da etiqueta (pedido/OS) — SCAN_PRECISO_V3
       // Mantém os dois caminhos pedidos: código de barras E texto impresso,
       // mais a leitura rápida só de pedido e O.S. Precisão: O.S. do código
       // confirmada 2x, rajada de quadros com escolha dos mais nítidos,
@@ -1838,8 +1838,12 @@
           if (solto) pedido = ajustarPedidoScan(solto[1]);
         }
         if (!pedido) {
-          var partido = tn.match(/\b(9\d{3})\s(\d{5})\b/) || tn.match(/\b(9\d{4})\s(\d{4})\b/);
-          if (partido) pedido = partido[1] + partido[2];
+          var partido = tn.match(/\b(9\d{3})\s(\d{5})\b/) || tn.match(/\b(9\d{4})\s(\d{4})\b/) || tn.match(/\b(9\d{2})\s(\d{3})\s(\d{3})\b/);
+          if (partido) pedido = partido.slice(1).join('');
+        }
+        if (!pedido) {
+          var colado = tn.match(/(?<!\d)(9\d{8})(?!\d)/);
+          if (colado) pedido = colado[1];
         }
         if (os.length < 5) os = '';
         if (!pedido && !os) return null;
@@ -1899,26 +1903,28 @@
       }
       // ---- OCR com pré-processamento: cinza+contraste, invertida (pedido
       // branco sobre preto) e binarizada (Otsu); votação entre tentativas ----
-      function prepararImagemScan(file, modo) {
+      function prepararImagemScan(file, modo, faixa) {
         return new Promise(function (resolve) {
           var url = URL.createObjectURL(file);
           var img = new Image();
           img.onload = function () {
             try {
-              var escala = 1;
-              if (img.naturalWidth < 1400) escala = Math.min(2, 1400 / img.naturalWidth);
-              else if (img.naturalWidth > 1800) escala = 1800 / img.naturalWidth;
+              var cy0 = Math.round(img.naturalHeight * (faixa ? faixa[0] : 0));
+              var ch = Math.max(1, Math.round(img.naturalHeight * (faixa ? faixa[1] : 1)) - cy0);
+              var escala = faixa ? 1.6 : 1;
+              if (img.naturalWidth * escala < 1600) escala = Math.min(2.5, 1600 / img.naturalWidth);
+              else if (img.naturalWidth * escala > 2200) escala = 2200 / img.naturalWidth;
               var cv = document.createElement('canvas');
               cv.width = Math.max(1, Math.round(img.naturalWidth * escala));
-              cv.height = Math.max(1, Math.round(img.naturalHeight * escala));
+              cv.height = Math.max(1, Math.round(ch * escala));
               var ctx = cv.getContext('2d');
-              ctx.drawImage(img, 0, 0, cv.width, cv.height);
+              ctx.drawImage(img, 0, cy0, img.naturalWidth, ch, 0, 0, cv.width, cv.height);
               var dadosImg = ctx.getImageData(0, 0, cv.width, cv.height);
               var px = dadosImg.data, n = cv.width * cv.height;
               var g = new Uint8ClampedArray(n);
               for (var j = 0, i = 0; j < n; j++, i += 4) g[j] = 0.299*px[i] + 0.587*px[i+1] + 0.114*px[i+2];
               var limiar = 128;
-              if (modo === 'binarizar') {
+              if (modo === 'binarizar' || modo === 'binarizar-inverter') {
                 var hist = new Array(256).fill(0), soma = 0;
                 for (var a = 0; a < n; a++) hist[g[a]]++;
                 for (var b = 0; b < 256; b++) soma += b * hist[b];
@@ -1936,6 +1942,7 @@
                 var v;
                 if (modo === 'inverter') v = 255 - g[k];
                 else if (modo === 'binarizar') v = g[k] > limiar ? 255 : 0;
+                else if (modo === 'binarizar-inverter') v = g[k] > limiar ? 0 : 255;
                 else { v = (g[k] - 128) * 1.4 + 128; v = v < 0 ? 0 : v > 255 ? 255 : v; }
                 var pp = k * 4; px[pp] = px[pp+1] = px[pp+2] = v;
               }
@@ -1948,17 +1955,18 @@
           img.src = url;
         });
       }
-      function ocrUmaTentativa(file, modo, psm) {
-        return prepararImagemScan(file, modo).then(function (blob) {
+      function ocrUmaTentativa(file, modo, psm, faixa) {
+        return prepararImagemScan(file, modo, faixa).then(function (blob) {
           return Tesseract.recognize(blob, 'por', { logger: function () {}, tessedit_pageseg_mode: String(psm) });
         }).then(function (res) {
           return parseEtiqueta(res && res.data && res.data.text ? res.data.text : '');
         });
       }
       // Até 3 tentativas na mesma imagem; para cedo quando pedido+O.S. validam.
-      function ocrEtiqueta(file, osConhecida) {
+      function ocrEtiqueta(file, osConhecida, reduzido) {
         if (typeof Tesseract === 'undefined') return Promise.resolve(null);
-        var tentativas = [['cinza', 6], ['inverter', 6], ['binarizar', 11]];
+        var tentativas = [['cinza', 6], ['inverter', 6], ['binarizar', 11], ['binarizar-inverter', 11], ['cinza', 11]];
+        if (reduzido) tentativas = tentativas.slice(0, 3);
         var leituras = [];
         var melhor = { pedido: '', os: osConhecida || '' };
         function passo(idx) {
@@ -1977,7 +1985,20 @@
             return passo(idx + 1);
           }).catch(function () { return passo(idx + 1); });
         }
-        return passo(0).then(function (m) {
+        function faixas(idx) {
+          // Pedido branco sobre preto: procura faixa a faixa, invertido e ampliado.
+          var lista = [[0, 0.45], [0.3, 0.72], [0.55, 1]];
+          if (idx >= lista.length || melhor.pedido.length === 9) return Promise.resolve(melhor);
+          return ocrUmaTentativa(file, 'binarizar-inverter', 11, lista[idx]).then(function (dados) {
+            if (dados) {
+              leituras.push(dados);
+              if (dados.pedido && dados.pedido.length === 9) melhor.pedido = dados.pedido;
+              if (!osConhecida && dados.os && osTamanhoCertoScan(dados.os) && !osTamanhoCertoScan(melhor.os)) melhor.os = dados.os;
+            }
+            return faixas(idx + 1);
+          }).catch(function () { return faixas(idx + 1); });
+        }
+        return passo(0).then(function () { return reduzido ? melhor : faixas(0); }).then(function (m) {
           m.pedido = votarPedidoScan(leituras.map(function (l) { return l.pedido; })) || m.pedido;
           if (osConhecida) m.os = osConhecida; // código de barras sempre vence o texto
           return m;
@@ -2013,10 +2034,10 @@
       // Nitidez do quadro (laplaciano): quadro tremido pontua baixo.
       function nitidezQuadroScan(video) {
         try {
-          var w = 320, h = Math.max(1, Math.round(video.videoHeight * w / video.videoWidth));
+          var w = 320, h = Math.max(1, Math.round(video.videoHeight * 0.72 * w / (video.videoWidth * 0.92)));
           var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
           var ctx = cv.getContext('2d', { willReadFrequently: true });
-          ctx.drawImage(video, 0, 0, w, h);
+          ctx.drawImage(video, video.videoWidth*0.04, video.videoHeight*0.14, video.videoWidth*0.92, video.videoHeight*0.72, 0, 0, w, h);
           var d = ctx.getImageData(0, 0, w, h).data;
           var g = new Float32Array(w * h);
           for (var j = 0, i = 0; j < w * h; j++, i += 4) g[j] = 0.299*d[i] + 0.587*d[i+1] + 0.114*d[i+2];
@@ -2034,7 +2055,7 @@
         var vw = video.videoWidth, vh = video.videoHeight;
         var sx = Math.round(vw * 0.04), sw = Math.round(vw * 0.92);
         var sy = Math.round(vh * 0.14), sh = Math.round(vh * 0.72);
-        var escala = Math.min(1, 1920 / sw);
+        var escala = Math.min(1, 2560 / sw);
         var cv = document.createElement('canvas');
         cv.width = Math.max(1, Math.round(sw * escala));
         cv.height = Math.max(1, Math.round(sh * escala));
@@ -2044,14 +2065,14 @@
       function capturarRajadaScan(video) {
         var quadros = [];
         function passo(i) {
-          if (i >= 4 || !scanStream) {
+          if (i >= 6 || !scanStream) {
             quadros.sort(function (a, b) { return b.score - a.score; });
             return Promise.resolve(quadros);
           }
           var score = nitidezQuadroScan(video);
           return capturarQuadroScan(video).then(function (blob) {
             if (blob) quadros.push({ score: score, blob: blob });
-            return esperarScan(220).then(function () { return passo(i + 1); });
+            return esperarScan(180).then(function () { return passo(i + 1); });
           });
         }
         return passo(0);
@@ -2062,7 +2083,7 @@
         if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
         var video = document.getElementById('scanVideo');
         setScanStatus((osConhecida ? 'O.S. ' + osConhecida + ' confirmada. ' : '') + 'Segure firme — capturando os quadros mais nítidos da etiqueta...', false);
-        capturarRajadaScan(video).then(function (quadros) {
+        esperarScan(400).then(function () { return capturarRajadaScan(video); }).then(function (quadros) {
           pararScanner();
           if (!quadros.length) { setScanStatus('Não consegui capturar a imagem. Tente de novo ou use a foto.', false); return null; }
           setScanStatus('Lendo o pedido nos quadros mais nítidos...', false);
@@ -2070,23 +2091,18 @@
           var melhor = { pedido: '', os: osConhecida || '' };
           function lerQuadro(idx, quantos) {
             if (idx >= quantos) return Promise.resolve(melhor);
-            return ocrEtiqueta(quadros[idx].blob, osConhecida).then(function (dados) {
+            return ocrEtiqueta(quadros[idx].blob, osConhecida, idx > 0).then(function (dados) {
               if (dados) {
                 pedidos.push(dados.pedido);
                 if (!melhor.pedido && dados.pedido) melhor.pedido = dados.pedido;
                 if (dados.pedido && dados.pedido.length === 9 && melhor.pedido.length !== 9) melhor.pedido = dados.pedido;
                 if (!osConhecida && dados.os && osTamanhoCertoScan(dados.os)) melhor.os = dados.os;
               }
+              if (melhor.pedido.length === 9 && osTamanhoCertoScan(melhor.os)) return melhor;
               return lerQuadro(idx + 1, quantos);
             });
           }
-          return lerQuadro(0, Math.min(quadros.length, 2)).then(function () {
-            var validos = pedidos.filter(function (x) { return x && x.length === 9; });
-            if (validos.length === 2 && validos[0] !== validos[1] && quadros.length > 2) {
-              return lerQuadro(2, 3); // terceiro quadro desempata a votação
-            }
-            return melhor;
-          }).then(function () {
+          return lerQuadro(0, Math.min(quadros.length, 4)).then(function () {
             melhor.pedido = votarPedidoScan(pedidos) || melhor.pedido;
             if (osConhecida) melhor.os = osConhecida;
             preencherScanValidado(melhor, 'câmera');
