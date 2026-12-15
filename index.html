@@ -507,6 +507,7 @@
                     <button type="button" class="btn btn-secondary btn-sm" id="btnScanLanterna" style="display:none;">🔦 Lanterna</button>
                     <button type="button" class="btn btn-secondary btn-sm" id="btnScanCapturar" style="display:none;">📸 Capturar e ler</button>
                     <button type="button" class="btn btn-secondary btn-sm" id="btnScanColar">Colar texto</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="btnScanOutra" style="display:none;">⚡ Escanear outra etiqueta</button>
                   </div>
                   <input type="file" id="scanFotoInput" accept="image/*" capture="environment" class="hidden">
                   <div class="scan-area hidden" id="scanArea">
@@ -1766,7 +1767,7 @@
         reader.readAsText(file, 'UTF-8');
       });
 
-      // Leitura da etiqueta (pedido/OS) — SCAN_PRECISO_V3
+      // Leitura da etiqueta (pedido/OS) — SCAN_RAPIDO_V4
       // Mantém os dois caminhos pedidos: código de barras E texto impresso,
       // mais a leitura rápida só de pedido e O.S. Precisão: O.S. do código
       // confirmada 2x, rajada de quadros com escolha dos mais nítidos,
@@ -1879,6 +1880,7 @@
         if (osOk) document.getElementById('os').value = dados.os;
         marcarSuspeitoScan();
         if (pedidoOk && osOk) {
+          document.getElementById('btnScanOutra').style.display = 'inline-flex';
           var msg = 'Lido pela ' + origem + ': Pedido ' + dados.pedido + ' / OS ' + dados.os + '. Confira os números.';
           setScanStatus(msg, true);
           showMsg('msgForm', msg, 'ok');
@@ -1912,8 +1914,8 @@
               var cy0 = Math.round(img.naturalHeight * (faixa ? faixa[0] : 0));
               var ch = Math.max(1, Math.round(img.naturalHeight * (faixa ? faixa[1] : 1)) - cy0);
               var escala = faixa ? 1.6 : 1;
-              if (img.naturalWidth * escala < 1600) escala = Math.min(2.5, 1600 / img.naturalWidth);
-              else if (img.naturalWidth * escala > 2200) escala = 2200 / img.naturalWidth;
+              if (img.naturalWidth * escala < 1400) escala = Math.min(2.5, 1400 / img.naturalWidth);
+              else if (img.naturalWidth * escala > 1500) escala = 1500 / img.naturalWidth;
               var cv = document.createElement('canvas');
               cv.width = Math.max(1, Math.round(img.naturalWidth * escala));
               cv.height = Math.max(1, Math.round(ch * escala));
@@ -1955,9 +1957,25 @@
           img.src = url;
         });
       }
+      // Um só motor de OCR reutilizado e aquecido: antes cada tentativa
+      // criava um motor novo (o passo mais lento da leitura).
+      var ocrWorkerScan = null, ocrWorkerScanPromise = null;
+      function getOcrWorkerScan() {
+        if (ocrWorkerScan) return Promise.resolve(ocrWorkerScan);
+        if (!ocrWorkerScanPromise) {
+          ocrWorkerScanPromise = Tesseract.createWorker('por', 1).then(function (w) {
+            ocrWorkerScan = w; return w;
+          }).catch(function (e) { ocrWorkerScanPromise = null; throw e; });
+        }
+        return ocrWorkerScanPromise;
+      }
       function ocrUmaTentativa(file, modo, psm, faixa) {
         return prepararImagemScan(file, modo, faixa).then(function (blob) {
-          return Tesseract.recognize(blob, 'por', { logger: function () {}, tessedit_pageseg_mode: String(psm) });
+          return getOcrWorkerScan().then(function (w) {
+            return w.setParameters({ tessedit_pageseg_mode: String(psm) }).then(function () { return w.recognize(blob); });
+          }).catch(function () {
+            return Tesseract.recognize(blob, 'por', { logger: function () {}, tessedit_pageseg_mode: String(psm) });
+          });
         }).then(function (res) {
           return parseEtiqueta(res && res.data && res.data.text ? res.data.text : '');
         });
@@ -1965,12 +1983,17 @@
       // Até 3 tentativas na mesma imagem; para cedo quando pedido+O.S. validam.
       function ocrEtiqueta(file, osConhecida, reduzido) {
         if (typeof Tesseract === 'undefined') return Promise.resolve(null);
-        var tentativas = [['cinza', 6], ['inverter', 6], ['binarizar', 11], ['binarizar-inverter', 11], ['cinza', 11]];
-        if (reduzido) tentativas = tentativas.slice(0, 3);
+        // Com a O.S. já lida do código, só falta o pedido (branco sobre
+        // preto): começa pela imagem invertida, que acerta ele primeiro.
+        var tentativas = osConhecida
+          ? [['binarizar-inverter', 11], ['inverter', 6], ['cinza', 6]]
+          : [['cinza', 6], ['inverter', 6], ['binarizar', 11]];
+        if (reduzido) tentativas = tentativas.slice(0, 2);
+        var limiteScan = Date.now() + 7000; // teto: devolve parcial, não trava
         var leituras = [];
         var melhor = { pedido: '', os: osConhecida || '' };
         function passo(idx) {
-          if (idx >= tentativas.length) return Promise.resolve(melhor);
+          if (idx >= tentativas.length || Date.now() > limiteScan) return Promise.resolve(melhor);
           return ocrUmaTentativa(file, tentativas[idx][0], tentativas[idx][1]).then(function (dados) {
             if (dados) {
               leituras.push(dados);
@@ -1988,7 +2011,7 @@
         function faixas(idx) {
           // Pedido branco sobre preto: procura faixa a faixa, invertido e ampliado.
           var lista = [[0, 0.45], [0.3, 0.72], [0.55, 1]];
-          if (idx >= lista.length || melhor.pedido.length === 9) return Promise.resolve(melhor);
+          if (idx >= lista.length || melhor.pedido.length === 9 || Date.now() > limiteScan) return Promise.resolve(melhor);
           return ocrUmaTentativa(file, 'binarizar-inverter', 11, lista[idx]).then(function (dados) {
             if (dados) {
               leituras.push(dados);
@@ -2065,14 +2088,14 @@
       function capturarRajadaScan(video) {
         var quadros = [];
         function passo(i) {
-          if (i >= 6 || !scanStream) {
+          if (i >= 3 || !scanStream) {
             quadros.sort(function (a, b) { return b.score - a.score; });
             return Promise.resolve(quadros);
           }
           var score = nitidezQuadroScan(video);
           return capturarQuadroScan(video).then(function (blob) {
             if (blob) quadros.push({ score: score, blob: blob });
-            return esperarScan(180).then(function () { return passo(i + 1); });
+            return esperarScan(70).then(function () { return passo(i + 1); });
           });
         }
         return passo(0);
@@ -2083,7 +2106,8 @@
         if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
         var video = document.getElementById('scanVideo');
         setScanStatus((osConhecida ? 'O.S. ' + osConhecida + ' confirmada. ' : '') + 'Segure firme — capturando os quadros mais nítidos da etiqueta...', false);
-        esperarScan(400).then(function () { return capturarRajadaScan(video); }).then(function (quadros) {
+        var t0Scan = performance.now();
+        esperarScan(80).then(function () { return capturarRajadaScan(video); }).then(function (quadros) {
           pararScanner();
           if (!quadros.length) { setScanStatus('Não consegui capturar a imagem. Tente de novo ou use a foto.', false); return null; }
           setScanStatus('Lendo o pedido nos quadros mais nítidos...', false);
@@ -2102,10 +2126,13 @@
               return lerQuadro(idx + 1, quantos);
             });
           }
-          return lerQuadro(0, Math.min(quadros.length, 4)).then(function () {
+          return lerQuadro(0, Math.min(quadros.length, 2)).then(function () {
             melhor.pedido = votarPedidoScan(pedidos) || melhor.pedido;
             if (osConhecida) melhor.os = osConhecida;
-            preencherScanValidado(melhor, 'câmera');
+            if (preencherScanValidado(melhor, 'câmera')) {
+              var seg = ((performance.now() - t0Scan) / 1000).toFixed(1).replace('.', ',');
+              setScanStatus('⚡ Lido em ' + seg + 's: Pedido ' + melhor.pedido + ' / OS ' + melhor.os + '. Confira, salve o erro e toque em “⚡ Escanear outra etiqueta” para a próxima.', true);
+            }
           });
         }).catch(function () {
           pararScanner();
@@ -2169,7 +2196,9 @@
             setScanStatus('Este aparelho não lê código de barras ao vivo, mas dá para ler o texto: enquadre a etiqueta inteira na moldura amarela, segure firme e toque em "📸 Capturar e ler".', false);
             return;
           }
-          setScanStatus('Enquadre a etiqueta INTEIRA dentro da moldura amarela, aproxime até o código de barras e o número preto do pedido ficarem grandes, e segure firme. A O.S. é confirmada 2x antes de capturar.', false);
+          if (typeof Tesseract !== 'undefined') getOcrWorkerScan().catch(function () {});
+          document.getElementById('btnScanOutra').style.display = 'none';
+          setScanStatus('⚡ Enquadre a etiqueta na moldura e segure firme — leio O.S. e pedido e paro. Feito para muita carga.', false);
           var video = document.getElementById('scanVideo');
           var detectando = false;
           scanTimer = setInterval(function () {
@@ -2198,7 +2227,7 @@
                 document.getElementById('scanGuide').classList.remove('ok');
               }
             }, function () { detectando = false; });
-          }, 160);
+          }, 80);
         }, function (err) {
           var nome = err && err.name ? err.name : '';
           if (nome === 'NotAllowedError' || nome === 'PermissionDeniedError') {
@@ -2320,6 +2349,13 @@
       var modoRapido = false;
       document.getElementById('btnScanRapido').addEventListener('click', function () { modoRapido = true; document.getElementById('scanFotoInput').click(); });
       document.getElementById('btnScanCamera').addEventListener('click', iniciarScanner);
+      document.getElementById('btnScanOutra').addEventListener('click', function () {
+        document.getElementById('pedido').value = '';
+        document.getElementById('os').value = '';
+        marcarSuspeitoScan();
+        iniciarScanner();
+      });
+      setTimeout(function () { if (typeof Tesseract !== 'undefined') getOcrWorkerScan().catch(function () {}); }, 600);
       document.getElementById('btnScanFoto').addEventListener('click', function () { modoRapido = false; document.getElementById('scanFotoInput').click(); });
       document.getElementById('scanFotoInput').addEventListener('change', function (e) {
         var file = e.target.files && e.target.files[0];
