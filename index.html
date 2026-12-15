@@ -279,8 +279,12 @@
     /* Scan box */
     .scan-box { padding: 16px; background: #f8faf9; border: 1px solid #dbe7e4; border-radius: 8px; }
     .scan-row { display:flex; gap:8px; flex-wrap:wrap; align-items: center; }
-    .scan-area { margin-top: 12px; }
-    .scan-area video { width: 100%; max-height: 260px; background: #1a1a1a; border-radius: 8px; object-fit: cover; display: block; }
+    .scan-area { margin-top: 12px; position: relative; border-radius: 8px; overflow: hidden; background: #1a1a1a; }
+    .scan-area video { width: 100%; max-height: 340px; background: #1a1a1a; object-fit: cover; display: block; }
+    .scan-guide { position: absolute; left: 4%; right: 4%; top: 14%; bottom: 14%; border: 3px solid #f5b301; border-radius: 12px; box-shadow: 0 0 0 999px rgba(10,12,16,.45); pointer-events: none; transition: border-color .15s ease; }
+    .scan-guide.ok { border-color: #2fbf71; }
+    .scan-guide span { position: absolute; left: 50%; transform: translateX(-50%); bottom: 6px; background: rgba(10,12,16,.72); color: #fff; font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
+    input.suspeito { border-color: #c0271d !important; box-shadow: 0 0 0 3px rgba(192,39,29,.18); }
     .scan-status { margin-top: 10px; font-size: 13px; color: #4f6360; min-height: 18px; line-height: 1.5; }
     .scan-ok { color: #1e5f4f; font-weight: 600; }
     .paste-area { margin-top: 12px; }
@@ -500,11 +504,14 @@
                     <button type="button" class="btn btn-secondary btn-sm" id="btnScanCamera">Ler com câmera</button>
                     <button type="button" class="btn btn-secondary btn-sm" id="btnScanFoto">Tirar foto da etiqueta</button>
                     <button type="button" class="btn btn-secondary btn-sm" id="btnScanParar" style="display:none;">Parar câmera</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnScanLanterna" style="display:none;">🔦 Lanterna</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnScanCapturar" style="display:none;">📸 Capturar e ler</button>
                     <button type="button" class="btn btn-secondary btn-sm" id="btnScanColar">Colar texto</button>
                   </div>
                   <input type="file" id="scanFotoInput" accept="image/*" capture="environment" class="hidden">
                   <div class="scan-area hidden" id="scanArea">
                     <video id="scanVideo" autoplay playsinline muted></video>
+                    <div class="scan-guide" id="scanGuide"><span>etiqueta inteira aqui dentro</span></div>
                   </div>
                   <div class="paste-area hidden" id="pasteArea">
                     <textarea id="scanTexto" rows="3" placeholder="Cole aqui o texto ou código da etiqueta (ex.: Pedido 12345 OS 9876)"></textarea>
@@ -512,7 +519,7 @@
                       <button type="button" class="btn btn-primary btn-sm" id="btnLerTexto">Preencher pedido e OS</button>
                     </div>
                   </div>
-                  <div class="scan-status" id="scanStatus">Leitura rápida: tira a foto e lê só o número do pedido e a O.S. do texto impresso da etiqueta, sem ler o resto. A câmera lê o código de barras e a foto lê o código e depois o texto. Também é possível colar o texto.</div>
+                  <div class="scan-status" id="scanStatus">Leitura rápida: tira a foto e lê só o número do pedido e a O.S. do texto impresso da etiqueta, sem ler o resto. Na câmera ao vivo, enquadre a etiqueta inteira na moldura amarela e segure firme: a O.S. do código de barras é confirmada 2x, a foto é tirada nos quadros mais nítidos e o pedido é votado entre eles. Também é possível colar o texto.</div>
                 </div>
               </div>
             </div>
@@ -1759,69 +1766,240 @@
         reader.readAsText(file, 'UTF-8');
       });
 
-      // Leitura da etiqueta (pedido/OS)
+      // Leitura da etiqueta (pedido/OS) — SCAN_PRECISO_V2
+      // Mantém os dois caminhos pedidos: código de barras E texto impresso,
+      // mais a leitura rápida só de pedido e O.S. Precisão: O.S. do código
+      // confirmada 2x, rajada de quadros com escolha dos mais nítidos,
+      // votação do pedido entre quadros/tentativas e número com tamanho
+      // errado NÃO é preenchido (pedido = 9 dígitos, O.S. = 6 ou 7).
       var scanStream = null;
       var scanTimer = null;
       var scanDetector = null;
+      var scanTrack = null;
+      var scanLanternaOn = false;
+      var scanCapturando = false;
+      var scanCandidato = '';
+      var scanConfirmacoes = 0;
 
       function setScanStatus(msg, ok) {
         var el = document.getElementById('scanStatus');
         el.textContent = msg;
         el.className = 'scan-status' + (ok ? ' scan-ok' : '');
       }
-
+      function esperarScan(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+      // O OCR troca dígito por letra parecida colada em número (0->O, 5->S, 8->B).
+      function normalizarNumerosScan(t) {
+        var mapa = { O:'0', o:'0', I:'1', l:'1', '|':'1', S:'5', B:'8', Z:'2', G:'6', q:'9' };
+        var chars = String(t || '').split('');
+        for (var i = 0; i < chars.length; i++) {
+          if (mapa[chars[i]] && (/\d/.test(chars[i-1] || '') || /\d/.test(chars[i+1] || ''))) chars[i] = mapa[chars[i]];
+        }
+        return chars.join('');
+      }
+      function ajustarPedidoScan(d) {
+        d = String(d || '').replace(/\D/g, '');
+        if (d.length > 9) {
+          for (var i = 0; i + 9 <= d.length; i++) { if (d[i] === '9') return d.slice(i, i + 9); }
+          return d.slice(0, 9);
+        }
+        return d;
+      }
+      function ajustarOsScan(d) {
+        // O.S. impressa: 6 ou 7 dígitos, nunca começa com zero (zero é enchimento do código).
+        d = String(d || '').replace(/\D/g, '');
+        if (d.length > 7 && d[0] === '0') return d.slice(0, 7).replace(/^0+/, '');
+        d = d.replace(/^0+/, '');
+        if (d.length > 7) d = d.slice(0, 7);
+        return d;
+      }
+      function osTamanhoCertoScan(os) { return !!os && (os.length === 6 || os.length === 7); }
+      // Código da etiqueta: 000 + O.S. em 7 posições (0769776) + volumes. Vale 769776.
+      function osDoCodigoBarras(code) {
+        var d = String(code || '').replace(/\D/g, '');
+        if (d.length === 14 && d.indexOf('000') === 0) return d.slice(3, 10).replace(/^0+/, '');
+        var m = /^0{3}(\d{7})\d+$/.exec(d);
+        return m ? m[1].replace(/^0+/, '') : '';
+      }
       function parseEtiqueta(text) {
         var raw = String(text || '').trim();
         if (!raw) return null;
         var pedido = '';
         var os = '';
-
-        // Só vale número com rótulo: "N.Ped / Pedido" e "O.S. / OS".
-        // Pedido tem 6 dígitos ou mais, O.S. tem 5 ou mais — nunca pegar
-        // número solto da etiqueta (ano, quantidade, volume etc.).
-        var mPed = raw.match(/(?:n\.?\s*ped\.?|pedido|ped\.?)\s*[:#\-]?\s*(\d{6,})/i);
-        var mOs = raw.match(/(?:\bO\.?\s*S\.?\b|\bOS\b|ordem(?:\s+de)?\s+servi[c?]o)\s*[:#\-]?\s*(\d{5,})/i);
-        if (mPed) pedido = mPed[1];
-        if (mOs) os = mOs[1];
-        // OCR às vezes lê "O.S:" como "0.S:" — tenta de novo limpando isso,
-        // sem aceitar número sem rótulo.
-        if (!pedido || !os) {
-          var limpo = raw.replace(/0\.\s*S\b/g, 'O.S').replace(/\b0S\b/g, 'OS');
-          if (!mPed) { var mp2 = limpo.match(/(?:n\.?\s*ped\.?|pedido)\s*[:#\-]?\s*(\d{6,})/i); if (mp2) pedido = mp2[1]; }
-          if (!mOs) { var mo2 = limpo.match(/(?:\bO\.?\s*S\.?\b|\bOS\b)\s*[:#\-]?\s*(\d{5,})/i); if (mo2) os = mo2[1]; }
+        var limpo = raw.replace(/0\.\s*S\b/g, 'O.S').replace(/\b0S\b/g, 'OS');
+        var tn = normalizarNumerosScan(limpo);
+        var mPed = tn.match(/(?:n\.?\s*ped\.?|pedido|ped\.?)\s*[:#\-]?\s*(\d[\d\s.]{5,}\d)/i);
+        var mOs = tn.match(/(?:\bO\.?\s*S\.?|\bOS\b|ordem(?:\s+de)?\s+servi\w*)\s*[:#\-]?\s*(\d[\d.]{4,}\d)/i);
+        if (mPed) pedido = ajustarPedidoScan(mPed[1]);
+        if (mOs) os = ajustarOsScan(mOs[1]);
+        if (pedido.length < 8) pedido = '';
+        if (!pedido) {
+          // Pedido branco sobre preto: o rótulo some, mas ele é o único número de 9 dígitos.
+          var solto = tn.match(/\b(\d{9})\b/) || tn.match(/\b(9\d{9})\b/);
+          if (solto) pedido = ajustarPedidoScan(solto[1]);
         }
-
+        if (!pedido) {
+          var partido = tn.match(/\b(9\d{3})\s(\d{5})\b/) || tn.match(/\b(9\d{4})\s(\d{4})\b/);
+          if (partido) pedido = partido[1] + partido[2];
+        }
+        if (os.length < 5) os = '';
         if (!pedido && !os) return null;
         return { pedido: pedido, os: os, raw: raw };
       }
-
+      function marcarSuspeitoScan() {
+        var ped = document.getElementById('pedido'), osEl = document.getElementById('os');
+        ped.classList.toggle('suspeito', !!ped.value && ped.value.replace(/\D/g,'').length !== 9);
+        osEl.classList.toggle('suspeito', !!osEl.value && !osTamanhoCertoScan(osEl.value.replace(/\D/g,'')));
+      }
       function preencherPedidoOs(text, origem) {
         var dados = parseEtiqueta(text);
         if (!dados) {
-          setScanStatus('Não consegui encontrar número de pedido/OS nesse texto. Cole algo como: Pedido 12345 OS 9876.', false);
+          setScanStatus('Não consegui encontrar número de pedido/OS nesse texto. Cole algo como: N.Ped 942025085 O.S. 1180644.', false);
           return false;
         }
         if (dados.pedido) document.getElementById('pedido').value = dados.pedido;
         if (dados.os) document.getElementById('os').value = dados.os;
-        var msg = 'Preenchido pela ' + (origem || 'etiqueta') + ': Pedido ' + (dados.pedido || '-') + ' / OS ' + (dados.os || '-') + '. Confira os números.';
-        setScanStatus(msg, true);
-        showMsg('msgForm', msg, 'ok');
+        marcarSuspeitoScan();
+        var aviso = '';
+        if (dados.pedido && dados.pedido.length !== 9) aviso += ' ⚠ Pedido com ' + dados.pedido.length + ' dígitos (o certo é 9) — confira na etiqueta.';
+        if (dados.os && !osTamanhoCertoScan(dados.os)) aviso += ' ⚠ O.S. com ' + dados.os.length + ' dígitos (o certo é 6 ou 7) — confira na etiqueta.';
+        var msg = 'Preenchido pela ' + (origem || 'etiqueta') + ': Pedido ' + (dados.pedido || '-') + ' / OS ' + (dados.os || '-') + '. Confira os números.' + aviso;
+        setScanStatus(msg, !aviso);
+        showMsg('msgForm', msg, aviso ? 'warn' : 'ok');
         return true;
       }
-
+      // Preenchimento vindo de leitura (câmera/foto): só número validado entra.
+      function preencherScanValidado(dados, origem) {
+        var pedidoOk = dados && dados.pedido && dados.pedido.length === 9;
+        var osOk = dados && osTamanhoCertoScan(dados.os);
+        if (pedidoOk) document.getElementById('pedido').value = dados.pedido;
+        if (osOk) document.getElementById('os').value = dados.os;
+        marcarSuspeitoScan();
+        if (pedidoOk && osOk) {
+          var msg = 'Lido pela ' + origem + ': Pedido ' + dados.pedido + ' / OS ' + dados.os + '. Confira os números.';
+          setScanStatus(msg, true);
+          showMsg('msgForm', msg, 'ok');
+          return true;
+        }
+        if (osOk && !pedidoOk) {
+          setScanStatus('O.S. ' + dados.os + ' lida, mas o pedido não saiu com 9 dígitos — não preenchi número duvidoso. Enquadre a etiqueta inteira na moldura, aproxime, segure firme e tente de novo, ou digite o pedido.', false);
+          return false;
+        }
+        if (pedidoOk && !osOk) {
+          setScanStatus('Pedido ' + dados.pedido + ' lido, mas a O.S. não saiu com 6 ou 7 dígitos — confira e complete a O.S. à mão ou tente de novo.', false);
+          return false;
+        }
+        setScanStatus('Não consegui ler pedido e O.S. com segurança. Enquadre a etiqueta inteira, aproxime, segure firme e tente de novo — ou digite os dois números.', false);
+        return false;
+      }
+      function votarPedidoScan(valores) {
+        var cont = {}, melhor = '', melhorN = 0;
+        valores.forEach(function (v) { if (v && v.length === 9) cont[v] = (cont[v] || 0) + 1; });
+        Object.keys(cont).forEach(function (v) { if (cont[v] > melhorN) { melhorN = cont[v]; melhor = v; } });
+        return melhor;
+      }
+      // ---- OCR com pré-processamento: cinza+contraste, invertida (pedido
+      // branco sobre preto) e binarizada (Otsu); votação entre tentativas ----
+      function prepararImagemScan(file, modo) {
+        return new Promise(function (resolve) {
+          var url = URL.createObjectURL(file);
+          var img = new Image();
+          img.onload = function () {
+            try {
+              var escala = 1;
+              if (img.naturalWidth < 1400) escala = Math.min(2, 1400 / img.naturalWidth);
+              else if (img.naturalWidth > 1800) escala = 1800 / img.naturalWidth;
+              var cv = document.createElement('canvas');
+              cv.width = Math.max(1, Math.round(img.naturalWidth * escala));
+              cv.height = Math.max(1, Math.round(img.naturalHeight * escala));
+              var ctx = cv.getContext('2d');
+              ctx.drawImage(img, 0, 0, cv.width, cv.height);
+              var dadosImg = ctx.getImageData(0, 0, cv.width, cv.height);
+              var px = dadosImg.data, n = cv.width * cv.height;
+              var g = new Uint8ClampedArray(n);
+              for (var j = 0, i = 0; j < n; j++, i += 4) g[j] = 0.299*px[i] + 0.587*px[i+1] + 0.114*px[i+2];
+              var limiar = 128;
+              if (modo === 'binarizar') {
+                var hist = new Array(256).fill(0), soma = 0;
+                for (var a = 0; a < n; a++) hist[g[a]]++;
+                for (var b = 0; b < 256; b++) soma += b * hist[b];
+                var somaB = 0, wB = 0, melhorV = 0;
+                for (var c = 0; c < 256; c++) {
+                  wB += hist[c]; if (!wB) continue;
+                  var wF = n - wB; if (!wF) break;
+                  somaB += c * hist[c];
+                  var mB = somaB / wB, mF = (soma - somaB) / wF;
+                  var vv = wB * wF * (mB - mF) * (mB - mF);
+                  if (vv > melhorV) { melhorV = vv; limiar = c; }
+                }
+              }
+              for (var k = 0; k < n; k++) {
+                var v;
+                if (modo === 'inverter') v = 255 - g[k];
+                else if (modo === 'binarizar') v = g[k] > limiar ? 255 : 0;
+                else { v = (g[k] - 128) * 1.4 + 128; v = v < 0 ? 0 : v > 255 ? 255 : v; }
+                var pp = k * 4; px[pp] = px[pp+1] = px[pp+2] = v;
+              }
+              ctx.putImageData(dadosImg, 0, 0);
+              URL.revokeObjectURL(url);
+              cv.toBlob(function (blob) { resolve(blob || file); }, 'image/jpeg', 0.92);
+            } catch (e) { URL.revokeObjectURL(url); resolve(file); }
+          };
+          img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+          img.src = url;
+        });
+      }
+      function ocrUmaTentativa(file, modo, psm) {
+        return prepararImagemScan(file, modo).then(function (blob) {
+          return Tesseract.recognize(blob, 'por', { logger: function () {}, tessedit_pageseg_mode: String(psm) });
+        }).then(function (res) {
+          return parseEtiqueta(res && res.data && res.data.text ? res.data.text : '');
+        });
+      }
+      // Até 3 tentativas na mesma imagem; para cedo quando pedido+O.S. validam.
+      function ocrEtiqueta(file, osConhecida) {
+        if (typeof Tesseract === 'undefined') return Promise.resolve(null);
+        var tentativas = [['cinza', 6], ['inverter', 6], ['binarizar', 11]];
+        var leituras = [];
+        var melhor = { pedido: '', os: osConhecida || '' };
+        function passo(idx) {
+          if (idx >= tentativas.length) return Promise.resolve(melhor);
+          return ocrUmaTentativa(file, tentativas[idx][0], tentativas[idx][1]).then(function (dados) {
+            if (dados) {
+              leituras.push(dados);
+              if (!melhor.pedido && dados.pedido) melhor.pedido = dados.pedido;
+              if (dados.pedido && dados.pedido.length === 9 && melhor.pedido.length !== 9) melhor.pedido = dados.pedido;
+              if (!osConhecida && dados.os && osTamanhoCertoScan(dados.os) && !osTamanhoCertoScan(melhor.os)) melhor.os = dados.os;
+            }
+            if (melhor.pedido.length === 9 && osTamanhoCertoScan(melhor.os)) {
+              melhor.pedido = votarPedidoScan(leituras.map(function (l) { return l.pedido; })) || melhor.pedido;
+              return melhor;
+            }
+            return passo(idx + 1);
+          }).catch(function () { return passo(idx + 1); });
+        }
+        return passo(0).then(function (m) {
+          m.pedido = votarPedidoScan(leituras.map(function (l) { return l.pedido; })) || m.pedido;
+          if (osConhecida) m.os = osConhecida; // código de barras sempre vence o texto
+          return m;
+        });
+      }
       function pararScanner() {
         if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
         if (scanStream) {
           scanStream.getTracks().forEach(function (t) { t.stop(); });
           scanStream = null;
         }
+        scanTrack = null; scanLanternaOn = false; scanCapturando = false;
+        scanCandidato = ''; scanConfirmacoes = 0;
         var video = document.getElementById('scanVideo');
         video.srcObject = null;
         document.getElementById('scanArea').classList.add('hidden');
+        document.getElementById('scanGuide').classList.remove('ok');
         document.getElementById('btnScanParar').style.display = 'none';
+        document.getElementById('btnScanLanterna').style.display = 'none';
+        document.getElementById('btnScanCapturar').style.display = 'none';
         return Promise.resolve();
       }
-
       function obterDetector() {
         if (scanDetector) return scanDetector;
         if (!('BarcodeDetector' in window)) return null;
@@ -1832,7 +2010,102 @@
         }
         return scanDetector;
       }
-
+      // Nitidez do quadro (laplaciano): quadro tremido pontua baixo.
+      function nitidezQuadroScan(video) {
+        try {
+          var w = 320, h = Math.max(1, Math.round(video.videoHeight * w / video.videoWidth));
+          var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+          var ctx = cv.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(video, 0, 0, w, h);
+          var d = ctx.getImageData(0, 0, w, h).data;
+          var g = new Float32Array(w * h);
+          for (var j = 0, i = 0; j < w * h; j++, i += 4) g[j] = 0.299*d[i] + 0.587*d[i+1] + 0.114*d[i+2];
+          var soma = 0, soma2 = 0, n = 0;
+          for (var y = 1; y < h - 1; y++) for (var x = 1; x < w - 1; x++) {
+            var k = y * w + x, lap = 4*g[k] - g[k-1] - g[k+1] - g[k-w] - g[k+w];
+            soma += lap; soma2 += lap * lap; n++;
+          }
+          var media = soma / n;
+          return soma2 / n - media * media;
+        } catch (e) { return 0; }
+      }
+      function capturarQuadroScan(video) {
+        // Recorta a área da moldura-guia: menos fundo, texto maior para o OCR.
+        var vw = video.videoWidth, vh = video.videoHeight;
+        var sx = Math.round(vw * 0.04), sw = Math.round(vw * 0.92);
+        var sy = Math.round(vh * 0.14), sh = Math.round(vh * 0.72);
+        var escala = Math.min(1, 1920 / sw);
+        var cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(sw * escala));
+        cv.height = Math.max(1, Math.round(sh * escala));
+        cv.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+        return new Promise(function (res) { cv.toBlob(res, 'image/jpeg', 0.92); });
+      }
+      function capturarRajadaScan(video) {
+        var quadros = [];
+        function passo(i) {
+          if (i >= 4 || !scanStream) {
+            quadros.sort(function (a, b) { return b.score - a.score; });
+            return Promise.resolve(quadros);
+          }
+          var score = nitidezQuadroScan(video);
+          return capturarQuadroScan(video).then(function (blob) {
+            if (blob) quadros.push({ score: score, blob: blob });
+            return esperarScan(220).then(function () { return passo(i + 1); });
+          });
+        }
+        return passo(0);
+      }
+      function finalizarLeituraCamera(osConhecida) {
+        if (scanCapturando) return;
+        scanCapturando = true;
+        if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
+        var video = document.getElementById('scanVideo');
+        setScanStatus((osConhecida ? 'O.S. ' + osConhecida + ' confirmada. ' : '') + 'Segure firme — capturando os quadros mais nítidos da etiqueta...', false);
+        capturarRajadaScan(video).then(function (quadros) {
+          pararScanner();
+          if (!quadros.length) { setScanStatus('Não consegui capturar a imagem. Tente de novo ou use a foto.', false); return null; }
+          setScanStatus('Lendo o pedido nos quadros mais nítidos...', false);
+          var pedidos = [];
+          var melhor = { pedido: '', os: osConhecida || '' };
+          function lerQuadro(idx, quantos) {
+            if (idx >= quantos) return Promise.resolve(melhor);
+            return ocrEtiqueta(quadros[idx].blob, osConhecida).then(function (dados) {
+              if (dados) {
+                pedidos.push(dados.pedido);
+                if (!melhor.pedido && dados.pedido) melhor.pedido = dados.pedido;
+                if (dados.pedido && dados.pedido.length === 9 && melhor.pedido.length !== 9) melhor.pedido = dados.pedido;
+                if (!osConhecida && dados.os && osTamanhoCertoScan(dados.os)) melhor.os = dados.os;
+              }
+              return lerQuadro(idx + 1, quantos);
+            });
+          }
+          return lerQuadro(0, Math.min(quadros.length, 2)).then(function () {
+            var validos = pedidos.filter(function (x) { return x && x.length === 9; });
+            if (validos.length === 2 && validos[0] !== validos[1] && quadros.length > 2) {
+              return lerQuadro(2, 3); // terceiro quadro desempata a votação
+            }
+            return melhor;
+          }).then(function () {
+            melhor.pedido = votarPedidoScan(pedidos) || melhor.pedido;
+            if (osConhecida) melhor.os = osConhecida;
+            preencherScanValidado(melhor, 'câmera');
+          });
+        }).catch(function () {
+          pararScanner();
+          setScanStatus('Não consegui ler o texto (precisa de internet). Tente de novo ou digite pedido e O.S.', false);
+        });
+      }
+      function alternarLanternaScan() {
+        if (!scanTrack) return;
+        scanLanternaOn = !scanLanternaOn;
+        scanTrack.applyConstraints({ advanced: [{ torch: scanLanternaOn }] }).then(function () {
+          document.getElementById('btnScanLanterna').textContent = scanLanternaOn ? '🔦 Lanterna ligada' : '🔦 Lanterna';
+        }).catch(function () {
+          scanLanternaOn = false;
+          setScanStatus('Este aparelho não liberou a lanterna para a página.', false);
+        });
+      }
       function iniciarScanner() {
         var seguro = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
         if (!seguro) {
@@ -1846,37 +2119,70 @@
           return;
         }
         var detector = obterDetector();
-        if (!detector) {
-          setScanStatus('A leitura por câmera ao vivo não está disponível neste navegador. Use "Tirar foto da etiqueta" ou "Colar texto".', false);
-          document.getElementById('pasteArea').classList.remove('hidden');
-          return;
-        }
-
         pararScanner().then(function () {
-          return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+          return navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1440 }, frameRate: { ideal: 30 } },
+            audio: false
+          }).catch(function () {
+            return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+          });
         }).then(function (stream) {
           scanStream = stream;
+          scanTrack = stream.getVideoTracks()[0] || null;
+          scanCapturando = false; scanLanternaOn = false;
+          scanCandidato = ''; scanConfirmacoes = 0;
+          if (scanTrack && scanTrack.applyConstraints) {
+            [{ focusMode: 'continuous' }, { exposureMode: 'continuous' }, { whiteBalanceMode: 'continuous' }].forEach(function (adv) {
+              scanTrack.applyConstraints({ advanced: [adv] }).catch(function () {});
+            });
+          }
           var video = document.getElementById('scanVideo');
           video.srcObject = scanStream;
           var p = video.play();
-          return p && p.then ? p : Promise.resolve();
+          return p && p.then ? p.catch(function () {}) : Promise.resolve();
         }).then(function () {
           document.getElementById('scanArea').classList.remove('hidden');
           document.getElementById('btnScanParar').style.display = 'inline-flex';
-          setScanStatus('Aponte a câmera para o código da etiqueta...', false);
+          document.getElementById('btnScanCapturar').style.display = 'inline-flex';
+          try {
+            var caps = scanTrack && scanTrack.getCapabilities ? scanTrack.getCapabilities() : null;
+            document.getElementById('btnScanLanterna').style.display = caps && caps.torch ? 'inline-flex' : 'none';
+            document.getElementById('btnScanLanterna').textContent = '🔦 Lanterna';
+          } catch (e) { document.getElementById('btnScanLanterna').style.display = 'none'; }
+          if (!detector) {
+            setScanStatus('Este aparelho não lê código de barras ao vivo, mas dá para ler o texto: enquadre a etiqueta inteira na moldura amarela, segure firme e toque em "📸 Capturar e ler".', false);
+            return;
+          }
+          setScanStatus('Enquadre a etiqueta INTEIRA dentro da moldura amarela, aproxime até o código de barras e o número preto do pedido ficarem grandes, e segure firme. A O.S. é confirmada 2x antes de capturar.', false);
           var video = document.getElementById('scanVideo');
+          var detectando = false;
           scanTimer = setInterval(function () {
-            if (!scanStream || video.readyState < 2) return;
+            if (!scanStream || scanCapturando || detectando || video.readyState < 2) return;
+            detectando = true;
             detector.detect(video).then(function (barcodes) {
-              if (barcodes && barcodes.length) {
-                var value = barcodes[0].rawValue || '';
-                if (value) {
-                  var ok = preencherPedidoOs(value, 'câmera');
-                  if (ok) pararScanner();
+              detectando = false;
+              if (!scanStream || scanCapturando) return;
+              var osLida = '';
+              (barcodes || []).forEach(function (c) {
+                if (!osLida) osLida = osDoCodigoBarras(c.rawValue);
+                if (!osLida) { var d = parseEtiqueta(c.rawValue); if (d && osTamanhoCertoScan(d.os)) osLida = d.os; }
+              });
+              if (osLida) {
+                if (osLida === scanCandidato) scanConfirmacoes++;
+                else { scanCandidato = osLida; scanConfirmacoes = 1; }
+                document.getElementById('scanGuide').classList.add('ok');
+                if (scanConfirmacoes >= 2) {
+                  document.getElementById('os').value = scanCandidato;
+                  marcarSuspeitoScan();
+                  finalizarLeituraCamera(scanCandidato);
+                } else {
+                  setScanStatus('O.S. ' + scanCandidato + ' detectada — segure firme, confirmando...', false);
                 }
+              } else if (scanCandidato) {
+                document.getElementById('scanGuide').classList.remove('ok');
               }
-            }, function () { /* ignora falhas pontuais */ });
-          }, 500);
+            }, function () { detectando = false; });
+          }, 160);
         }, function (err) {
           var nome = err && err.name ? err.name : '';
           if (nome === 'NotAllowedError' || nome === 'PermissionDeniedError') {
@@ -1889,68 +2195,62 @@
           document.getElementById('pasteArea').classList.remove('hidden');
         });
       }
-
       function lerTextoFotoOCR(file) {
         if (typeof Tesseract === 'undefined') {
           setScanStatus('Não consegui ler o código nem o texto nessa foto. Precisa de internet para a leitura de texto. Tente outra foto mais nítida ou use "Colar texto".', false);
           document.getElementById('pasteArea').classList.remove('hidden');
           return;
         }
-        setScanStatus('Código não lido. Tentando ler o texto da etiqueta...', false);
-        Tesseract.recognize(file, 'por', { logger: function () {} }).then(function (res) {
-          var texto = res && res.data && res.data.text ? res.data.text : '';
-          if (texto && preencherPedidoOs(texto, 'leitura de texto da foto')) return;
-          setScanStatus('Não consegui ler o código nem o texto nessa foto. Tente outra foto mais nítida ou use "Colar texto".', false);
-          document.getElementById('pasteArea').classList.remove('hidden');
+        setScanStatus('Código não lido. Tentando ler o texto da etiqueta (cinza, invertida e preto-e-branco)...', false);
+        ocrEtiqueta(file, '').then(function (dados) {
+          if (dados && (dados.pedido || dados.os) && preencherScanValidado(dados, 'leitura de texto da foto')) return;
+          if (!dados || (!dados.pedido && !dados.os)) {
+            setScanStatus('Não consegui ler o código nem o texto nessa foto. Tente outra foto mais nítida ou use "Colar texto".', false);
+            document.getElementById('pasteArea').classList.remove('hidden');
+          }
         }).catch(function () {
           setScanStatus('Não consegui ler o texto dessa foto. Tente outra foto ou use "Colar texto".', false);
           document.getElementById('pasteArea').classList.remove('hidden');
         });
       }
-
       function lerRapidoEtiqueta(file) {
         if (!file) return;
-        // Rápido primeiro: código de barras é instantâneo. O texto impresso
-        // (OCR) só entra se o código não trouxer pedido e O.S. juntos.
+        // Rápido primeiro: código de barras é instantâneo e traz a O.S.;
+        // o texto impresso (OCR) só entra para achar o pedido.
         setScanStatus('Leitura rápida: tentando o código de barras...', false);
         var detector = obterDetector();
-        if (!detector) { lerRapidoTexto(file); return; }
+        if (!detector) { lerRapidoTexto(file, ''); return; }
         var url = URL.createObjectURL(file);
         var img = new Image();
         img.onload = function () {
           detector.detect(img).then(function (barcodes) {
             URL.revokeObjectURL(url);
-            if (barcodes && barcodes.length) {
-              var value = barcodes[0].rawValue || '';
-              var dados = parseEtiqueta(value);
-              // Código da etiqueta traz a O.S. embutida: 000 + O.S. de 7 dígitos + resto.
-              if (!dados || !dados.os) {
-                var soDig = value.replace(/\D/g, '');
-                var mCod = soDig.match(/^0{3}(\d{7})\d+$/);
-                if (mCod) dados = { pedido: dados ? dados.pedido : '', os: mCod[1], raw: value };
+            var osLida = '', pedidoLido = '';
+            (barcodes || []).forEach(function (c) {
+              if (!osLida) osLida = osDoCodigoBarras(c.rawValue);
+              var d = parseEtiqueta(c.rawValue);
+              if (d) {
+                if (!osLida && osTamanhoCertoScan(d.os)) osLida = d.os;
+                if (!pedidoLido && d.pedido && d.pedido.length === 9) pedidoLido = d.pedido;
               }
-              if (dados && dados.pedido && dados.os) {
-                document.getElementById('pedido').value = dados.pedido;
-                document.getElementById('os').value = dados.os;
-                var msg = 'Leitura rápida: Pedido ' + dados.pedido + ' / OS ' + dados.os + '. Só esses dois campos foram preenchidos, complete o resto se precisar.';
-                setScanStatus(msg, true);
-                showMsg('msgForm', msg, 'ok');
-                return;
-              }
-              if (dados && dados.os) {
-                document.getElementById('os').value = dados.os;
-                setScanStatus('Código lido: OS ' + dados.os + '. Lendo o texto para o pedido...', false);
-                lerRapidoTexto(file, dados.os);
-                return;
-              }
+            });
+            if (pedidoLido && osLida) {
+              preencherScanValidado({ pedido: pedidoLido, os: osLida }, 'leitura rápida');
+              return;
             }
-            lerRapidoTexto(file);
-          }, function () { URL.revokeObjectURL(url); lerRapidoTexto(file); });
+            if (osLida) {
+              document.getElementById('os').value = osLida;
+              marcarSuspeitoScan();
+              setScanStatus('Código lido: OS ' + osLida + '. Lendo o texto para o pedido...', false);
+              lerRapidoTexto(file, osLida);
+              return;
+            }
+            lerRapidoTexto(file, '');
+          }, function () { URL.revokeObjectURL(url); lerRapidoTexto(file, ''); });
         };
-        img.onerror = function () { URL.revokeObjectURL(url); lerRapidoTexto(file); };
+        img.onerror = function () { URL.revokeObjectURL(url); lerRapidoTexto(file, ''); };
         img.src = url;
       }
-
       function lerRapidoTexto(file, osJaLida) {
         if (typeof Tesseract === 'undefined') {
           setScanStatus('Não consegui ler pedido e O.S. nessa foto. Digite os dois números, por favor.', false);
@@ -1958,63 +2258,17 @@
           return;
         }
         setScanStatus('Lendo só pedido e O.S. do texto impresso...', false);
-        function tentarOCR(imagem, segundaTentativa) {
-          return Tesseract.recognize(imagem, 'por', { logger: function () {}, tessedit_pageseg_mode: '6' }).then(function (res) {
-            var texto = res && res.data && res.data.text ? res.data.text : '';
-            var dados = parseEtiqueta(texto);
-            if (dados && dados.pedido && (dados.os || osJaLida)) {
-              document.getElementById('pedido').value = dados.pedido;
-              document.getElementById('os').value = dados.os || osJaLida;
-              var msg = 'Leitura rápida: Pedido ' + dados.pedido + ' / OS ' + (dados.os || osJaLida) + '. Só esses dois campos foram preenchidos, complete o resto se precisar.';
-              setScanStatus(msg, true);
-              showMsg('msgForm', msg, 'ok');
-              return true;
-            }
-            if (!segundaTentativa) {
-              // O número do pedido está em branco sobre fundo preto na etiqueta,
-              // então tenta de novo com a imagem invertida.
-              setScanStatus('Pedido não encontrado. Tentando ler com a imagem invertida...', false);
-              return inverterImagem(file).then(function (blobInv) {
-                if (!blobInv) return false;
-                return tentarOCR(blobInv, true);
-              });
-            }
-            return false;
-          });
-        }
-        function inverterImagem(arquivo) {
-          return new Promise(function (resolve) {
-            var url = URL.createObjectURL(arquivo);
-            var img = new Image();
-            img.onload = function () {
-              try {
-                var cv = document.createElement('canvas');
-                cv.width = img.naturalWidth; cv.height = img.naturalHeight;
-                var ctx = cv.getContext('2d');
-                ctx.drawImage(img, 0, 0);
-                var dadosImg = ctx.getImageData(0, 0, cv.width, cv.height);
-                var px = dadosImg.data;
-                for (var i = 0; i < px.length; i += 4) { px[i] = 255 - px[i]; px[i + 1] = 255 - px[i + 1]; px[i + 2] = 255 - px[i + 2]; }
-                ctx.putImageData(dadosImg, 0, 0);
-                URL.revokeObjectURL(url);
-                cv.toBlob(function (b) { resolve(b); }, 'image/jpeg', 0.9);
-              } catch (e) { URL.revokeObjectURL(url); resolve(null); }
-            };
-            img.onerror = function () { URL.revokeObjectURL(url); resolve(null); };
-            img.src = url;
-          });
-        }
-        tentarOCR(file, false).then(function (ok) {
-          if (ok) return;
-          // Não preenche número errado: se não achou os dois com rótulo, não inventa.
-          setScanStatus('Não consegui ler pedido e O.S. com segurança nessa foto. Digite os dois números, por favor.', false);
-          document.getElementById('pasteArea').classList.remove('hidden');
+        ocrEtiqueta(file, osJaLida || '').then(function (dados) {
+          if (dados && preencherScanValidado(dados, 'leitura rápida')) return;
+          if (!dados || (!dados.pedido && !dados.os)) {
+            setScanStatus('Não consegui ler pedido e O.S. com segurança nessa foto. Digite os dois números, por favor.', false);
+            document.getElementById('pasteArea').classList.remove('hidden');
+          }
         }).catch(function () {
           setScanStatus('Não consegui ler o texto dessa foto. Digite pedido e O.S., por favor.', false);
           document.getElementById('pasteArea').classList.remove('hidden');
         });
       }
-
       function lerFotoEtiqueta(file) {
         if (!file) return;
         var detector = obterDetector();
@@ -2025,9 +2279,14 @@
         img.onload = function () {
           detector.detect(img).then(function (barcodes) {
             URL.revokeObjectURL(url);
-            if (barcodes && barcodes.length) {
-              var value = barcodes[0].rawValue || '';
-              if (value && preencherPedidoOs(value, 'foto')) return;
+            var osLida = '';
+            (barcodes || []).forEach(function (c) { if (!osLida) osLida = osDoCodigoBarras(c.rawValue); });
+            if (osLida) {
+              document.getElementById('os').value = osLida;
+              marcarSuspeitoScan();
+              setScanStatus('Código lido: OS ' + osLida + '. Lendo o texto para o pedido...', false);
+              lerRapidoTexto(file, osLida);
+              return;
             }
             lerTextoFotoOCR(file);
           }, function () {
@@ -2053,6 +2312,8 @@
         e.target.value = '';
       });
       document.getElementById('btnScanParar').addEventListener('click', function () { pararScanner().then(function(){ setScanStatus('Câmera parada.', false); }); });
+      document.getElementById('btnScanLanterna').addEventListener('click', alternarLanternaScan);
+      document.getElementById('btnScanCapturar').addEventListener('click', function () { if (scanStream && !scanCapturando) finalizarLeituraCamera(''); });
       document.getElementById('btnScanColar').addEventListener('click', function () {
         var area = document.getElementById('pasteArea');
         area.classList.toggle('hidden');
